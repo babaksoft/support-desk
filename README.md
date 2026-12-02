@@ -258,7 +258,7 @@ checks.
 - [DESIGN.md](DESIGN.md): intended behavior and architecture.
 - [PLAN.md](PLAN.md): delivery stages and completion criteria.
 - [Stage 1](docs/plans/stage-01.md): walking-skeleton slices.
-- [Application platform](infra/platform/README.md): review and safety boundary for
+- [Application platform](terraform/platform/README.md): review and safety boundary for
   the stopped Slice 1.3 AWS stack and delivery operations.
 - [Boardlight](docs/product/boardlight/README.md): product evidence and example questions.
 - [Decisions](docs/decisions/README.md): concise architectural decisions.

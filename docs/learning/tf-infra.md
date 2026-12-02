@@ -6,8 +6,8 @@ Terraform treats every .tf file in one directory as a single configuration. The 
 
 We currently have two independent Terraform configurations:
 
-- infra/bootstrap: already applied; manages Terraform state storage and GitHub’s AWS identities.
-- infra/platform: implemented and tested, but not applied; defines the application environment.
+- terraform/bootstrap: already applied; manages Terraform state storage and GitHub’s AWS identities.
+- terraform/platform: implemented and tested, but not applied; defines the application environment.
 
 A few basic Terraform terms:
 
@@ -23,19 +23,19 @@ A few basic Terraform terms:
 
 The bootstrap stack solves a chicken-and-egg problem: Terraform needs remote storage for its state, but that storage first has to be created.
 
-versions.tf (infra/bootstrap/versions.tf)
+versions.tf (terraform/bootstrap/versions.tf)
 
 - Requires Terraform 1.17.x.
 - Declares the HashiCorp AWS provider and its permitted version range.
 - The adjacent lockfile pins the exact provider version actually selected.
 
-backend.tf (infra/bootstrap/backend.tf)
+backend.tf (terraform/bootstrap/backend.tf)
 
 - Declares that this stack’s state is stored in an S3 backend.
 - The bucket, state-object key, region, profile, and locking settings come from the ignored backend.tfbackend file.
 - The bootstrap initially used local state, created the bucket, and was then migrated into that bucket under bootstrap/terraform.tfstate.
 
-variables.tf (infra/bootstrap/variables.tf)
+variables.tf (terraform/bootstrap/variables.tf)
 
 Defines configurable inputs and validates them:
 
@@ -47,7 +47,7 @@ Defines configurable inputs and validates them:
 
 The account and region validations help prevent accidentally modifying the wrong AWS environment.
 
-main.tf (infra/bootstrap/main.tf)
+main.tf (terraform/bootstrap/main.tf)
 
 Creates the bootstrap resources:
 
@@ -63,7 +63,7 @@ Creates the bootstrap resources:
 
 The plan and apply roles are separate because planning usually needs less authority than changing infrastructure.
 
-policies.tf (infra/bootstrap/policies.tf)
+policies.tf (terraform/bootstrap/policies.tf)
 
 Builds the IAM policy documents for the two GitHub roles:
 
@@ -73,7 +73,7 @@ Builds the IAM policy documents for the two GitHub roles:
 
 These policies currently grant state-storage access only. AWS permissions for managing the application infrastructure belong to the next delivery-operations unit.
 
-outputs.tf (infra/bootstrap/outputs.tf)
+outputs.tf (terraform/bootstrap/outputs.tf)
 
 Reports values needed by later work:
 
@@ -89,19 +89,19 @@ Outputs are references to created infrastructure—not secrets.
 
 This stack uses the bootstrap bucket for its own independent state at learning/platform.tfstate.
 
-versions.tf (infra/platform/versions.tf)
+versions.tf (terraform/platform/versions.tf)
 
 - Requires Terraform 1.17.x.
 - Declares the AWS provider.
 - The lockfile currently selects AWS provider 6.73.0.
 
-backend.tf (infra/platform/backend.tf)
+backend.tf (terraform/platform/backend.tf)
 
 - Declares the same S3 remote-state mechanism.
 - Its backend configuration points to learning/platform.tfstate.
 - Native S3 locking prevents two Terraform operations from updating this state simultaneously.
 
-variables.tf (infra/platform/variables.tf)
+variables.tf (terraform/platform/variables.tf)
 
 Defines the stack’s external inputs:
 
@@ -120,7 +120,7 @@ Important constraints include:
 - The service may run zero or one task only.
 - Zero tasks is the default, preventing an accidental deployment before its image and secret are ready.
 
-main.tf (infra/platform/main.tf)
+main.tf (terraform/platform/main.tf)
 
 Contains shared configuration and calculated values:
 
@@ -135,7 +135,7 @@ Contains shared configuration and calculated values:
 
 These locals avoid repeating important names and addresses across files.
 
-network.tf (infra/platform/network.tf)
+network.tf (terraform/platform/network.tf)
 
 Defines the network foundation:
 
@@ -150,7 +150,7 @@ Defines the network foundation:
 
 It reserves the future PostgreSQL location but creates no database.
 
-security.tf (infra/platform/security.tf)
+security.tf (terraform/platform/security.tf)
 
 Defines network firewall rules:
 
@@ -164,7 +164,7 @@ Defines network firewall rules:
 
 There is deliberately no inbound rule for FastAPI port 8000 because Streamlit reaches it inside the same ECS task.
 
-registry.tf (infra/platform/registry.tf)
+registry.tf (terraform/platform/registry.tf)
 
 Defines image and secret storage:
 
@@ -177,7 +177,7 @@ Defines image and secret storage:
 
 Terraform creates only the secret container—not a secret value—so the credential never enters Terraform configuration or state.
 
-identity.tf (infra/platform/identity.tf)
+identity.tf (terraform/platform/identity.tf)
 
 Defines operator identity resources:
 
@@ -192,7 +192,7 @@ Defines operator identity resources:
 
 The built-in Cognito provider is temporarily enabled so the client can exist before Google is configured. The later federation unit will add Google and remove this transitional configuration.
 
-runtime.tf (infra/platform/runtime.tf)
+runtime.tf (terraform/platform/runtime.tf)
 
 Defines the running application environment:
 
@@ -215,7 +215,7 @@ Defines the running application environment:
 
 The task gets a public IP for outbound access, but no public listener exposes it directly.
 
-edge.tf (infra/platform/edge.tf)
+edge.tf (terraform/platform/edge.tf)
 
 Defines the public HTTPS edge:
 
@@ -229,7 +229,7 @@ Defines the public HTTPS edge:
 
 CloudFront becomes the only public application entry point.
 
-outputs.tf (infra/platform/outputs.tf)
+outputs.tf (terraform/platform/outputs.tf)
 
 Reports operational values needed after an apply:
 
@@ -251,6 +251,6 @@ These are not ordinary .tf definitions, but they are part of the workflow:
 - *.tfvars.example: safe templates for Terraform input variables.
 - *.tfbackend.example: safe templates describing where remote state lives.
 - .terraform.lock.hcl: pins exact provider packages and checksums.
-- platform.tftest.hcl (infra/platform/tests/platform.tftest.hcl): mocked tests that verify important safety and architecture properties without calling AWS.
+- platform.tftest.hcl (terraform/platform/tests/platform.tftest.hcl): mocked tests that verify important safety and architecture properties without calling AWS.
 
 The key mental model is: each directory describes a desired state, Terraform compares that desired state with its saved state and the real AWS account, then proposes the minimum operations needed to reconcile them. terraform plan shows those proposed operations; only terraform apply performs them.

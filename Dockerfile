@@ -5,7 +5,7 @@ COPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /usr/local/bin/uv
 WORKDIR /app
 COPY pyproject.toml uv.lock README.md LICENSE alembic.ini ./
 COPY src ./src
-COPY migrations ./migrations
+COPY alembic ./alembic
 
 RUN uv sync --locked --no-dev && useradd --uid 10001 --create-home app
 USER app

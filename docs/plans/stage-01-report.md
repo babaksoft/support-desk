@@ -240,7 +240,7 @@ resources and browser login remain for the infrastructure review unit.
 ### Application-platform infrastructure
 
 Local implementation on 2026-11-12 added the account-guarded application stack under
-`infra/platform`. It defines six subnets across two supported Availability Zone IDs:
+`terraform/platform`. It defines six subnets across two supported Availability Zone IDs:
 private CloudFront-origin subnets for the internal ALB, public application subnets
 for an explicitly addressed Fargate task, and private subnets plus a subnet group for
 the later RDS PostgreSQL destination. There is no NAT gateway. Security groups admit
