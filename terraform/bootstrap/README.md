@@ -56,10 +56,10 @@ protected environment name.
 Format and validate locally:
 
 ```bash
-terraform -chdir=infra/bootstrap init
-terraform -chdir=infra/bootstrap fmt -check
-terraform -chdir=infra/bootstrap validate
-terraform -chdir=infra/bootstrap test
+terraform -chdir=terraform/bootstrap init
+terraform -chdir=terraform/bootstrap fmt -check
+terraform -chdir=terraform/bootstrap validate
+terraform -chdir=terraform/bootstrap test
 ```
 
 These commands download the pinned provider but do not create AWS resources.
@@ -79,8 +79,8 @@ paste credentials or SSO cache data into Terraform inputs.
 Create a saved plan only after refreshing the SSO session:
 
 ```bash
-terraform -chdir=infra/bootstrap plan -out=bootstrap.tfplan
-terraform -chdir=infra/bootstrap show bootstrap.tfplan
+terraform -chdir=terraform/bootstrap plan -out=bootstrap.tfplan
+terraform -chdir=terraform/bootstrap show bootstrap.tfplan
 ```
 
 The plan file is ignored because it can contain sensitive values. Applying it is a
@@ -93,7 +93,7 @@ Immediately afterward, copy `backend.tfbackend.example` to the ignored
 `backend.tfbackend`, replace its account ID placeholder, and run:
 
 ```bash
-terraform -chdir=infra/bootstrap init -migrate-state \
+terraform -chdir=terraform/bootstrap init -migrate-state \
   -backend-config=backend.tfbackend
 ```
 
@@ -111,9 +111,9 @@ resources. This is the one-time permission bootstrap; the state-only apply role
 cannot grant itself the new permissions:
 
 ```bash
-terraform -chdir=infra/bootstrap plan -out=bootstrap.tfplan
-terraform -chdir=infra/bootstrap show bootstrap.tfplan
-terraform -chdir=infra/bootstrap apply bootstrap.tfplan
+terraform -chdir=terraform/bootstrap plan -out=bootstrap.tfplan
+terraform -chdir=terraform/bootstrap show bootstrap.tfplan
+terraform -chdir=terraform/bootstrap apply bootstrap.tfplan
 ```
 
 Applying is a live account change and requires renewed approval. Verify that the

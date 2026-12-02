@@ -62,13 +62,13 @@ jobs:
           terraform_version: "1.17.1"
           terraform_wrapper: false
       - name: Initialize without remote state
-        run: terraform -chdir=infra/platform init -backend=false
+        run: terraform -chdir=terraform/platform init -backend=false
       - name: Check formatting
-        run: terraform -chdir=infra/platform fmt -check
+        run: terraform -chdir=terraform/platform fmt -check
       - name: Validate configuration
-        run: terraform -chdir=infra/platform validate
+        run: terraform -chdir=terraform/platform validate
       - name: Run mocked tests
-        run: terraform -chdir=infra/platform test
+        run: terraform -chdir=terraform/platform test
 
   plan:
     name: Plan platform
@@ -108,16 +108,16 @@ jobs:
           terraform_wrapper: false
       - name: Initialize remote state
         run: |
-          terraform -chdir=infra/platform init -reconfigure \
+          terraform -chdir=terraform/platform init -reconfigure \
             -backend-config="bucket=support-desk-terraform-state-$TF_VAR_target_account_id" \
             -backend-config="key=learning/platform.tfstate" \
             -backend-config="region=$AWS_REGION" \
             -backend-config="use_lockfile=true" \
             -backend-config="encrypt=true"
       - name: Create reviewed plan
-        run: terraform -chdir=infra/platform plan -lock-timeout=60s -out=platform.tfplan
+        run: terraform -chdir=terraform/platform plan -lock-timeout=60s -out=platform.tfplan
       - name: Render plan
-        run: terraform -chdir=infra/platform show -no-color platform.tfplan
+        run: terraform -chdir=terraform/platform show -no-color platform.tfplan
 
   operate:
     name: Apply platform operation
@@ -174,7 +174,7 @@ jobs:
         run: uv python install
       - name: Initialize remote state
         run: |
-          terraform -chdir=infra/platform init -reconfigure \
+          terraform -chdir=terraform/platform init -reconfigure \
             -backend-config="bucket=support-desk-terraform-state-$TF_VAR_target_account_id" \
             -backend-config="key=learning/platform.tfstate" \
             -backend-config="region=$AWS_REGION" \
@@ -239,30 +239,30 @@ jobs:
           secret_file=$(mktemp "$RUNNER_TEMP/support-desk-openai-key.XXXXXX")
           trap 'rm -f -- "$secret_file"' EXIT
           jq -n '{OPENAI_API_KEY: env.OPENAI_API_KEY}' > "$secret_file"
-          secret_arn=$(terraform -chdir=infra/platform output -raw openai_secret_arn)
+          secret_arn=$(terraform -chdir=terraform/platform output -raw openai_secret_arn)
           aws secretsmanager put-secret-value \
             --secret-id "$secret_arn" \
             --secret-string "file://$secret_file" >/dev/null
       - name: Create operation plan
         if: inputs.operation != 'destroy'
-        run: terraform -chdir=infra/platform plan -lock-timeout=60s -out=platform.tfplan
+        run: terraform -chdir=terraform/platform plan -lock-timeout=60s -out=platform.tfplan
       - name: Render operation plan
         if: inputs.operation != 'destroy'
-        run: terraform -chdir=infra/platform show -no-color platform.tfplan
+        run: terraform -chdir=terraform/platform show -no-color platform.tfplan
       - name: Apply operation plan
         if: inputs.operation != 'destroy'
-        run: terraform -chdir=infra/platform apply -lock-timeout=60s platform.tfplan
+        run: terraform -chdir=terraform/platform apply -lock-timeout=60s platform.tfplan
       - name: Run non-billable reachability smoke
         if: inputs.operation == 'deploy' || inputs.operation == 'rollback'
         run: |
-          public_url=$(terraform -chdir=infra/platform output -raw public_url)
+          public_url=$(terraform -chdir=terraform/platform output -raw public_url)
           uv run --locked python -m support_desk.composition.deployment_smoke "$public_url"
       - name: Create destroy plan
         if: inputs.operation == 'destroy'
-        run: terraform -chdir=infra/platform plan -destroy -lock-timeout=60s -out=platform.tfplan
+        run: terraform -chdir=terraform/platform plan -destroy -lock-timeout=60s -out=platform.tfplan
       - name: Render destroy plan
         if: inputs.operation == 'destroy'
-        run: terraform -chdir=infra/platform show -no-color platform.tfplan
+        run: terraform -chdir=terraform/platform show -no-color platform.tfplan
       - name: Remove retained release images
         if: inputs.operation == 'destroy'
         run: |
@@ -279,4 +279,4 @@ jobs:
           rm -f "$image_ids_file"
       - name: Apply destroy plan
         if: inputs.operation == 'destroy'
-        run: terraform -chdir=infra/platform apply -lock-timeout=60s platform.tfplan
+        run: terraform -chdir=terraform/platform apply -lock-timeout=60s platform.tfplan

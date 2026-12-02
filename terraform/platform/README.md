@@ -34,19 +34,19 @@ a live deployment. The all-zero example digest is intentionally not deployable.
 Initialize and run the non-mutating checks:
 
 ```bash
-terraform -chdir=infra/platform init -backend=false
-terraform -chdir=infra/platform fmt -check
-terraform -chdir=infra/platform validate
-terraform -chdir=infra/platform test
+terraform -chdir=terraform/platform init -backend=false
+terraform -chdir=terraform/platform fmt -check
+terraform -chdir=terraform/platform validate
+terraform -chdir=terraform/platform test
 ```
 
 Initialize the remote backend only when preparing an authenticated reviewed plan:
 
 ```bash
-terraform -chdir=infra/platform init -reconfigure \
+terraform -chdir=terraform/platform init -reconfigure \
   -backend-config=backend.tfbackend
-terraform -chdir=infra/platform plan -out=platform.tfplan
-terraform -chdir=infra/platform show platform.tfplan
+terraform -chdir=terraform/platform plan -out=platform.tfplan
+terraform -chdir=terraform/platform show platform.tfplan
 ```
 
 The saved plan is ignored and can contain sensitive infrastructure values. Applying
