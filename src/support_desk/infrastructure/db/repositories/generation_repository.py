@@ -422,14 +422,18 @@ class DbGenerationRepository:
         ):
             raise RuntimeError("Successful generation attempt is incomplete.")
 
+        # Older abstentions may have stored citations from the sources inspected.
+        evidence = []
+        if attempt.answer_status == "answered":
+            evidence = [
+                {"source_id": item.source_id, "version": item.source_version}
+                for item in attempt.evidence
+            ]
         return AnswerDraft.model_validate(
             {
                 "status": attempt.answer_status,
                 "answer": attempt.answer,
                 "review_status": attempt.review_status,
-                "evidence": [
-                    {"source_id": item.source_id, "version": item.source_version}
-                    for item in attempt.evidence
-                ],
+                "evidence": evidence,
             }
         )

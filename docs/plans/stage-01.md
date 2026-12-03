@@ -221,6 +221,8 @@ See the [local verification record](stage-01-report.md#slice-17-add-operational-
 
 ## Slice 1.8: Establish the evaluation baseline
 
+**Status: Local evaluation implemented. Paid baseline pending an agreed budget.**
+
 Expand the versioned examples to cover answerable, unanswerable, ambiguous, and
 adversarial questions. Add deterministic reference/schema/tool checks, a human
 review rubric, and RAGAS-based grounded-answer assessment where appropriate.
@@ -230,6 +232,9 @@ cost. Provide a separately enabled, budgeted evaluation command/workflow.
 Learning: explain what each metric establishes and where human review is needed.
 Verification: repeatable baseline results and one demonstrated grounding failure
 or judge/human disagreement. Default CI makes no real model calls.
+
+Use the [evaluation runbook and human rubric](../learning/slice-1.8.md).
+Measure the baseline before the Slice 1.9 prompt comparison.
 
 ## Slice 1.9: Compare and improve one prompt
 

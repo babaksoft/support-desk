@@ -75,7 +75,9 @@ substitute for job scheduling or recovery supervision.
 ### Answer a product question
 
 Use applicable product evidence to draft a useful answer with source references.
-When evidence is insufficient, explain the gap and request relevant information.
+When evidence is insufficient, return an empty evidence list, explain the gap,
+and request the missing information or suggest operator review. For a question
+about unverified account facts, name the details an operator needs to verify.
 Reference selection starts bounded; retrieval extends the same behavior.
 
 ### Investigate an account issue

@@ -29,3 +29,15 @@ def test_draft_rejects_duplicate_evidence() -> None:
             evidence=(evidence, evidence),
             review_status="unreviewed",
         )
+
+
+def test_abstention_requires_empty_evidence() -> None:
+    """Reject citations on drafts reporting insufficient evidence."""
+
+    with pytest.raises(ValidationError, match="requires empty evidence"):
+        AnswerDraft(
+            status="insufficient_evidence",
+            answer="Ask an operator to verify the refund policy.",
+            evidence=(Evidence(source_id=SourceId.PLANS, version="1"),),
+            review_status="unreviewed",
+        )

@@ -201,13 +201,9 @@ def _render_draft(draft: AnswerDraft) -> None:
     st.subheader("Draft")
     if draft.status == "insufficient_evidence":
         st.info(draft.answer)
-    else:
-        st.write(draft.answer)
-
-    st.subheader("Evidence")
-    if not draft.evidence:
-        st.caption("No supporting source was identified.")
         return
 
+    st.write(draft.answer)
+    st.subheader("Evidence")
     for evidence in draft.evidence:
         st.markdown(f"- `{evidence.source_id.value}` · version `{evidence.version}`")

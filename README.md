@@ -352,6 +352,12 @@ continue the other checks, and do not retry it. CI runs checks as separate jobs
 with fail-fast disabled. Build the source distribution and wheel with `uv build`;
 generated files go into the ignored `dist/` directory.
 
+Replay the versioned Boardlight evaluation fixtures locally with
+`uv run --locked python -m support_desk.composition.evaluate`. The output includes
+schema, citation, and reference-tool checks, plus a known grounding failure for
+human review. See the [evaluation runbook](docs/learning/slice-1.8.md) for the
+separately enabled, networked and billable RAGAS evaluation.
+
 See the [Stage 1 plan](docs/plans/stage-01.md) for verification evidence and pending
 checks.
 
