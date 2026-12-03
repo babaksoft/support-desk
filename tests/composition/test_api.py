@@ -37,7 +37,9 @@ def test_builds_disabled_api_without_provider_settings(
         monkeypatch.delenv(name, raising=False)
 
     with (
-        patch("support_desk.composition.api.create_phoenix_provider") as create_provider,
+        patch(
+            "support_desk.composition.api.create_phoenix_provider"
+        ) as create_provider,
         TestClient(build_app()) as client,
     ):
         assert client.get("/health/live").status_code == 200
