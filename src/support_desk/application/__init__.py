@@ -12,7 +12,9 @@ from support_desk.application.errors import (
     GenerationRetryRejected,
     GenerationSubmissionConflict,
     GenerationTimedOut,
+    InteractionStorageUnavailable,
 )
+from support_desk.application.saved_interactions import SavedInteractionService
 
 __all__ = [
     "AnswerService",
@@ -22,6 +24,8 @@ __all__ = [
     "GenerationRetryRejected",
     "GenerationSubmissionConflict",
     "GenerationTimedOut",
+    "InteractionStorageUnavailable",
     "OperatorAccessDenied",
     "OperatorAuthorizer",
+    "SavedInteractionService",
 ]

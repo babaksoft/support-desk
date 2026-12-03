@@ -1,6 +1,6 @@
 # Support Desk Design
 
-Last updated: 2026-11-25
+Last updated: 2026-12-02
 
 ## Purpose and scope
 
@@ -119,9 +119,12 @@ exception text. A retry uses a new submission UUID and explicitly names one fail
 timed-out, or cancelled attempt; only one direct retry may name an attempt. It stays
 with the original interaction and records its own model identity and timestamps.
 
-Interactions and their attempts become deletion-eligible 30 days after the initial
-interaction is accepted. The repository exposes the purge operation; scheduling it
-and provisioning durable cloud PostgreSQL remain later delivery work. See
+A successful generation automatically saves its unreviewed draft and versioned
+evidence. The authenticated operator can page through their saved questions and
+reopen the stored draft. Generation failures remain attempt provenance. Reopening
+uses the stored result and requires no model call. Interactions and their attempts
+become deletion-eligible 30 days after initial acceptance. The repository exposes
+the purge operation for future scheduling. See
 [ADR 0005](docs/decisions/0005-persist-generation-attempts-around-model-calls.md).
 
 ## External interfaces and integrations
@@ -139,9 +142,11 @@ points the application subdomain to a public Application Load Balancer. The load
 balancer terminates HTTPS with an ACM certificate and forwards traffic to Streamlit.
 The task uses public application subnets and an assigned public address for bounded
 outbound access without a NAT gateway. Cognito federates Google identities; FastAPI enforces
-operator-group authorization. Private database subnets reserve the later RDS
-PostgreSQL destination. Specific versions and model identifiers are verified during
-implementation rather than fixed by this design.
+operator-group authorization. Private, encrypted RDS PostgreSQL in separate database
+subnets holds application records across task replacement. The API and a migration
+container use verified TLS and credentials injected by ECS. Each application task
+waits for its migrations before accepting requests. Specific versions and model
+identifiers are verified during implementation.
 
 ## Cross-cutting concerns
 

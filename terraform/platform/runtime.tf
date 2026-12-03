@@ -5,7 +5,7 @@ resource "aws_cloudwatch_log_group" "application" {
 
 resource "aws_iam_role" "task_execution" {
   name        = "support-desk-learning-task-execution"
-  description = "Pulls the application image, writes logs, and reads the runtime secret."
+  description = "Pulls the application image, writes logs, and reads the runtime secrets."
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [
@@ -38,6 +38,7 @@ resource "aws_iam_role_policy" "task_execution_secret" {
         Resource = [
           aws_secretsmanager_secret.openai_api_key.arn,
           aws_secretsmanager_secret.streamlit_auth.arn,
+          local.database_secret_arn,
         ]
       },
     ]
@@ -92,6 +93,23 @@ resource "aws_ecs_task_definition" "application" {
 
   container_definitions = jsonencode([
     {
+      name         = "migrate"
+      image        = local.image_uri
+      essential    = false
+      startTimeout = 120
+      command      = ["/app/.venv/bin/alembic", "upgrade", "head"]
+      environment  = local.database_environment
+      secrets      = [local.database_secret]
+      logConfiguration = {
+        logDriver = "awslogs"
+        options = {
+          awslogs-group         = aws_cloudwatch_log_group.application.name
+          awslogs-region        = var.aws_region
+          awslogs-stream-prefix = "migrate"
+        }
+      }
+    },
+    {
       name      = "api"
       image     = local.image_uri
       essential = true
@@ -115,24 +133,31 @@ resource "aws_ecs_task_definition" "application" {
           protocol      = "tcp"
         },
       ]
-      environment = [
+      environment = concat(local.database_environment, [
         { name = "SUPPORT_DESK_AUTH_MODE", value = "cognito" },
         { name = "SUPPORT_DESK_COGNITO_CLIENT_ID", value = aws_cognito_user_pool_client.operators.id },
         { name = "SUPPORT_DESK_COGNITO_ISSUER", value = "https://cognito-idp.${var.aws_region}.amazonaws.com/${aws_cognito_user_pool.operators.id}" },
         { name = "SUPPORT_DESK_ENABLE_INFERENCE", value = "1" },
         { name = "SUPPORT_DESK_MODEL", value = var.model },
         { name = "SUPPORT_DESK_OPERATOR_GROUP", value = local.operator_group },
-      ]
+      ])
       secrets = [
+        local.database_secret,
         {
           name      = "OPENAI_API_KEY"
           valueFrom = "${aws_secretsmanager_secret.openai_api_key.arn}:OPENAI_API_KEY::"
         },
       ]
+      dependsOn = [
+        {
+          containerName = "migrate"
+          condition     = "SUCCESS"
+        },
+      ]
       healthCheck = {
         command = [
           "CMD-SHELL",
-          "/app/.venv/bin/python -c \"from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/live', timeout=2)\"",
+          "/app/.venv/bin/python -c \"from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/health/ready', timeout=2)\"",
         ]
         interval    = 30
         timeout     = 5

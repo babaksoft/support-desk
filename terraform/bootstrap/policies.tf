@@ -114,7 +114,10 @@ locals {
     "iam:ListRoleTags",
     "logs:DescribeLogGroups",
     "logs:ListTagsForResource",
+    "rds:DescribeDBEngineVersions",
+    "rds:DescribeDBInstances",
     "rds:DescribeDBSubnetGroups",
+    "rds:DescribeOrderableDBInstanceOptions",
     "rds:ListTagsForResource",
     "secretsmanager:DescribeSecret",
     "secretsmanager:GetResourcePolicy",
@@ -228,9 +231,13 @@ locals {
           "logs:PutRetentionPolicy",
           "logs:TagResource",
           "logs:UntagResource",
+          "kms:DescribeKey",
           "rds:AddTagsToResource",
+          "rds:CreateDBInstance",
           "rds:CreateDBSubnetGroup",
+          "rds:DeleteDBInstance",
           "rds:DeleteDBSubnetGroup",
+          "rds:ModifyDBInstance",
           "rds:ModifyDBSubnetGroup",
           "rds:RemoveTagsFromResource",
           "secretsmanager:CreateSecret",
@@ -274,12 +281,14 @@ locals {
         Resource = [
           "arn:aws:iam::${var.target_account_id}:role/aws-service-role/ecs.amazonaws.com/AWSServiceRoleForECS*",
           "arn:aws:iam::${var.target_account_id}:role/aws-service-role/elasticloadbalancing.amazonaws.com/AWSServiceRoleForElasticLoadBalancing*",
+          "arn:aws:iam::${var.target_account_id}:role/aws-service-role/rds.amazonaws.com/AWSServiceRoleForRDS*",
         ]
         Condition = {
           StringEquals = {
             "iam:AWSServiceName" = [
               "ecs.amazonaws.com",
               "elasticloadbalancing.amazonaws.com",
+              "rds.amazonaws.com",
             ]
           }
         }

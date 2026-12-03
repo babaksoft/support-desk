@@ -3,6 +3,7 @@ FROM python:3.12-slim
 COPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /usr/local/bin/uv
 
 WORKDIR /app
+COPY terraform/platform/rds-us-east-1.pem /app/rds-us-east-1.pem
 COPY pyproject.toml uv.lock README.md LICENSE alembic.ini ./
 COPY src ./src
 COPY alembic ./alembic

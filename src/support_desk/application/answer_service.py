@@ -112,6 +112,23 @@ class AnswerService:
             model_id=self._model_id,
             retry_of_attempt_id=retry_of_attempt_id,
         )
+        self._busy = True
+        try:
+            return await self._execute_admitted(request)
+        finally:
+            self._busy = False
+
+    async def _execute_admitted(self, request: GenerationRequest) -> AnswerDraft:
+        """Admit and process the request while holding the generation slot.
+
+        Args:
+            request:
+                Validated idempotent generation request.
+
+        Returns:
+            Newly generated or replayed draft.
+        """
+
         try:
             admission = await self._repository.begin_attempt(request)
         except DuplicateSubmissionConflict as exc:
@@ -132,10 +149,9 @@ class AnswerService:
                 raise GenerationTimedOut
             raise GenerationFailed
 
-        self._busy = True
         try:
             async with asyncio.timeout(self._timeout_seconds):
-                draft = await self._generator.generate(question)
+                draft = await self._generator.generate(request.question)
         except TimeoutError as exc:
             await self._finish_attempt(admission.attempt_id, AttemptOutcome.TIMED_OUT)
             raise GenerationTimedOut from exc
@@ -150,8 +166,6 @@ class AnswerService:
                 admission.attempt_id, AttemptOutcome.SUCCEEDED, draft
             )
             return draft
-        finally:
-            self._busy = False
 
     async def _finish_attempt(
         self,

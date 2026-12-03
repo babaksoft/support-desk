@@ -10,13 +10,16 @@ unreviewed answer with versioned evidence or an explicit evidence gap. Determini
 tests exercise the UI, API, and real SDK loop with synthetic provider responses. A
 bounded paid smoke verified live inference, including one recorded semantic citation
 limitation. When inference is enabled, PostgreSQL records interactions and safe
-generation-attempt outcomes. There is no configured cloud deployment.
+generation-attempt outcomes. Operators can reopen their saved questions, drafts,
+and evidence in Streamlit. The cloud deployment is currently torn down.
 
 ## Capabilities
 
 - `POST /questions`: bounded question generation with structured drafts and citations.
+- `GET /interactions` and `GET /interactions/{interaction_id}`: paged saved questions
+  and draft detail for the authenticated operator.
 - `GET /health/live`: process liveness; `GET /health/ready`: local configuration readiness.
-- Streamlit question form with draft, evidence, and safe failure displays.
+- Streamlit question form and Saved drafts view with evidence and safe failures.
 - Application-enforced operator authorization with local and Cognito adapters.
 - Durable PostgreSQL interactions, generation provenance, idempotent submissions,
   explicit retry linkage, and safe failure categories.
@@ -32,7 +35,7 @@ Support Desk has four intended use cases: answer a product question,
 investigate an account issue, review and resolve a case, and propose a knowledge
 improvement. Support responses and knowledge proposals require operator review.
 This increment covers general product guidance using authored documentation.
-Account tools, saved-interaction browsing, and case workflows remain planned.
+Account tools and case workflows remain planned.
 
 ## Data and cloud usage
 
@@ -41,9 +44,9 @@ providers and incur charges. AWS deployment incurs infrastructure charges.
 SDK tracing is disabled per run, including sensitive trace content. No telemetry
 exporter is configured. PostgreSQL stores the authenticated subject, question,
 submission/retry identities, model identifier, timestamps, safe outcome, and a
-successful draft with evidence. It does not store provider exception text or
-credentials. Interactions become purge-eligible after 30 days; automatic purge
-scheduling is not yet configured. The OpenAI Responses request
+successful draft with evidence. Failures are stored as safe categories. Saved
+drafts are visible only to the operator who asked the question. Interactions
+become purge-eligible after 30 days. Automatic purge scheduling is planned. The OpenAI Responses request
 sets `store=False`; this does not establish provider-side zero retention. Inference
 sends the question, instructions, output schema, and selected evidence to OpenAI.
 Use authored questions only. Local telemetry does not imply local inference.
@@ -120,7 +123,7 @@ explicitly enabled.
 | `SUPPORT_DESK_ENABLE_INFERENCE` | Set exactly `1` to permit paid generation; unset or `0` disables it |
 | `SUPPORT_DESK_MODEL` | Explicit OpenAI Responses model ID; no default |
 | `OPENAI_API_KEY` | Provider credential, required when enabling inference |
-| `DATABASE_URL` | SQLAlchemy PostgreSQL URL; required when enabling inference |
+| `DATABASE_URL` | SQLAlchemy PostgreSQL URL for saved drafts; required for inference |
 | `SUPPORT_DESK_API_URL` | Streamlit API root; defaults to `http://127.0.0.1:8000` |
 
 `local` authentication creates a synthetic operator and is allowed only for the
@@ -203,13 +206,15 @@ Compose starts PostgreSQL, applies the reviewed Alembic migration, starts the
 non-root API on `127.0.0.1:8000`, waits for its liveness check, and then starts
 Streamlit on `127.0.0.1:8501`. The database is not exposed to the host. Its named
 volume persists across normal restarts. This command explicitly disables inference
-and ignores local dotenv files. Stop the services with `docker compose down`.
+and ignores local dotenv files. Previously saved drafts can still be reopened.
+Stop the services with `docker compose down`.
 Deleting the database volume with `docker compose down --volumes` is destructive.
 
 **Networked, billable, data-sharing:** after agreeing a new run budget, the same
 stack can load the ignored mode-`600` smoke settings explicitly with
-`docker compose --env-file .env.smoke up --build`. Each submitted question is a
-new paid attempt under the limits described above.
+`docker compose --env-file .env.smoke up --build`. Each new submission can incur
+model charges under the limits described above.
+Successful drafts are saved automatically and can be reopened in **Saved drafts**.
 
 ## Database management
 

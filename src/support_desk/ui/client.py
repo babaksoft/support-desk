@@ -1,23 +1,26 @@
 """Call the question API through typed request and response values."""
 
 from typing import Protocol
+from uuid import UUID, uuid4
 
 import httpx
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from support_desk.api.schemas import AnswerRequest
-from support_desk.domain import AnswerDraft
+from support_desk.domain import AnswerDraft, SavedInteraction, SavedInteractionSummary
 
 
 class QuestionApi(Protocol):
     """Request an answer draft from the application API."""
 
-    def ask(self, question: str) -> AnswerDraft:
+    def ask(self, question: str, submission_id: UUID | None = None) -> AnswerDraft:
         """Submit an operator question.
 
         Args:
             question:
                 Valid operator-authored product question.
+            submission_id:
+                Optional key reused when resending this submission.
 
         Returns:
             Unreviewed answer draft from the API.
@@ -29,6 +32,34 @@ class QuestionApi(Protocol):
                 The API could not be reached before the client deadline.
             InvalidApiResponse:
                 The API response violated its declared contract.
+        """
+
+        ...
+
+    def list_saved(self, limit: int, offset: int) -> list[SavedInteractionSummary]:
+        """List saved product questions from the authenticated operator's history.
+
+        Args:
+            limit:
+                Maximum number of summaries to return.
+            offset:
+                Number of summaries to skip.
+
+        Returns:
+            Ordered page of saved question summaries.
+        """
+
+        ...
+
+    def get_saved(self, interaction_id: UUID) -> SavedInteraction:
+        """Reopen a saved question and its draft.
+
+        Args:
+            interaction_id:
+                Stable support-interaction identity.
+
+        Returns:
+            Saved question and draft.
         """
 
         ...
@@ -100,12 +131,14 @@ class HttpQuestionClient:
         self.timeout_seconds = timeout_seconds
         self.access_token = access_token
 
-    def ask(self, question: str) -> AnswerDraft:
+    def ask(self, question: str, submission_id: UUID | None = None) -> AnswerDraft:
         """Submit an operator question.
 
         Args:
             question:
                 Valid operator-authored product question.
+            submission_id:
+                Optional key reused when resending this submission.
 
         Returns:
             Unreviewed answer draft from the API.
@@ -119,7 +152,9 @@ class HttpQuestionClient:
                 The API response violated its declared contract.
         """
 
-        request = AnswerRequest(question=question)
+        request = AnswerRequest(
+            question=question, submission_id=submission_id or uuid4()
+        )
         try:
             response = httpx.post(
                 f"{self.base_url}/questions",
@@ -130,12 +165,92 @@ class HttpQuestionClient:
         except httpx.RequestError as exc:
             raise QuestionApiUnavailable from exc
 
+        return self._parse_response(response, TypeAdapter(AnswerDraft))
+
+    def list_saved(self, limit: int, offset: int) -> list[SavedInteractionSummary]:
+        """Fetch one page of saved questions for the authenticated operator.
+
+        Args:
+            limit:
+                Maximum number of summaries to return.
+            offset:
+                Number of summaries to skip.
+
+        Returns:
+            Ordered page of saved questions.
+        """
+
+        response = self._get("/interactions", {"limit": limit, "offset": offset})
+        return self._parse_response(
+            response, TypeAdapter(list[SavedInteractionSummary])
+        )
+
+    def get_saved(self, interaction_id: UUID) -> SavedInteraction:
+        """Fetch the selected question, draft, and evidence by interaction ID.
+
+        Args:
+            interaction_id:
+                Stable identity of the selected interaction.
+
+        Returns:
+            Saved question and draft.
+        """
+
+        response = self._get(f"/interactions/{interaction_id}")
+        return self._parse_response(response, TypeAdapter(SavedInteraction))
+
+    def _get(self, path: str, params: dict[str, int] | None = None) -> httpx.Response:
+        """Issue an authenticated GET to the application API.
+
+        Args:
+            path:
+                API path to read.
+            params:
+                Optional numeric query parameters.
+
+        Returns:
+            HTTP response from the API.
+
+        Raises:
+            QuestionApiUnavailable:
+                The API could not be reached before the client deadline.
+        """
+
+        try:
+            return httpx.get(
+                f"{self.base_url}{path}",
+                params=params,
+                headers=self._authorization_headers(),
+                timeout=min(self.timeout_seconds, 5),
+            )
+        except httpx.RequestError as exc:
+            raise QuestionApiUnavailable from exc
+
+    def _parse_response[Result](
+        self, response: httpx.Response, adapter: TypeAdapter[Result]
+    ) -> Result:
+        """Parse the declared success or safe failure contract.
+
+        Args:
+            response:
+                HTTP response returned by the API.
+            adapter:
+                Validator for the successful response body.
+
+        Returns:
+            Validated successful response.
+
+        Raises:
+            InvalidApiResponse:
+                The body broke the declared contract.
+        """
+
         if response.is_error:
             self._raise_api_failure(response)
 
         try:
-            return AnswerDraft.model_validate(response.json())
-        except (ValueError, ValidationError) as exc:
+            return adapter.validate_json(response.content)
+        except ValidationError as exc:
             raise InvalidApiResponse from exc
 
     def _authorization_headers(self) -> dict[str, str]:

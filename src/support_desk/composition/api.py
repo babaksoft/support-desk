@@ -19,7 +19,11 @@ from pydantic import (
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from support_desk.api import create_app
-from support_desk.application import AnswerService, OperatorAuthorizer
+from support_desk.application import (
+    AnswerService,
+    OperatorAuthorizer,
+    SavedInteractionService,
+)
 from support_desk.domain import AccessTokenAuthenticator
 from support_desk.infrastructure import (
     AgentsAnswerGenerator,
@@ -233,7 +237,7 @@ def build_app() -> FastAPI:
     """Build an API with optional, explicitly enabled inference.
 
     Returns:
-        Configured API or health-only API when inference is disabled.
+        Configured API with independently enabled persistence and inference.
     """
 
     authentication = AuthenticationSettings.from_environment()
@@ -241,7 +245,7 @@ def build_app() -> FastAPI:
     authorizer = OperatorAuthorizer(required_group=authentication.operator_group)
 
     inference = InferenceSettings.from_environment()
-    if not inference.enabled:
+    if not inference.enabled and not os.environ.get("DATABASE_URL", "").strip():
         return create_app(
             authenticator=authenticator,
             operator_authorizer=authorizer,
@@ -250,6 +254,15 @@ def build_app() -> FastAPI:
     database = DatabaseSettings.from_environment()
     engine = create_database_engine(database.url.get_secret_value())
     repository = DbGenerationRepository(create_session_factory(engine))
+    saved_interactions = SavedInteractionService(repository)
+    if not inference.enabled:
+        return create_app(
+            managed_resources=(_manage_database_engine(engine),),
+            authenticator=authenticator,
+            operator_authorizer=authorizer,
+            saved_interactions=saved_interactions,
+        )
+
     client = AsyncOpenAI(
         api_key=inference.api_key.get_secret_value(), max_retries=0, timeout=40
     )
@@ -262,6 +275,7 @@ def build_app() -> FastAPI:
     return create_app(
         service,
         managed_resources=(client, _manage_database_engine(engine)),
+        saved_interactions=saved_interactions,
         authenticator=authenticator,
         operator_authorizer=authorizer,
     )

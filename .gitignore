@@ -17,6 +17,7 @@ dist/
 .env.*
 !.env.example
 *.pem
+!/terraform/platform/rds-us-east-1.pem
 *.key
 .vscode/
 .DS_Store
