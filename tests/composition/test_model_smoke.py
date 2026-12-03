@@ -59,19 +59,19 @@ class FakeAnswerGenerator:
         """
 
     async def generate_with_diagnostics(self, question: str) -> GenerationDiagnostics:
-        """Return evidence that intentionally contradicts the refund expectation.
+        """Return an answer that intentionally contradicts the refund expectation.
 
         Args:
             question:
                 Authored product question.
 
         Returns:
-            Completed generation diagnostics with an unexpected citation.
+            Completed generation diagnostics with an unexpected answer status.
         """
 
         return GenerationDiagnostics(
             draft=AnswerDraft(
-                status="insufficient_evidence",
+                status="answered",
                 answer="The policy is unavailable.",
                 evidence=(Evidence(source_id=SourceId.PLANS, version="1"),),
                 review_status="unreviewed",
@@ -106,7 +106,7 @@ async def test_emits_completed_case_before_postcondition_failure(
     monkeypatch.setattr(model_smoke, "AsyncOpenAI", FakeAsyncOpenAI)
     monkeypatch.setattr(model_smoke, "AgentsAnswerGenerator", FakeAnswerGenerator)
 
-    with pytest.raises(RuntimeError, match="draft evidence"):
+    with pytest.raises(RuntimeError, match="draft status"):
         await model_smoke.run_smoke("refund-policy")
 
     record = json.loads(capsys.readouterr().out)

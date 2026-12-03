@@ -63,12 +63,25 @@ class ReferenceLookup:
             raise ValueError("Reference lookup call limit exceeded.")
         self._calls += 1
 
-        content = "\n\n".join(
-            files("support_desk.infrastructure")
-            .joinpath("evidence", SOURCE_FILES[source])
-            .read_text(encoding="utf-8")
-            for source in source_ids
-        )
+        content = "\n\n".join(read_reference(source) for source in source_ids)
         self._seen.update(source_ids)
 
         return content
+
+
+def read_reference(source: SourceId) -> str:
+    """Read an authored Boardlight v1 reference.
+
+    Args:
+        source:
+            Stable source identifier.
+
+    Returns:
+        Packaged source text.
+    """
+
+    return (
+        files("support_desk.infrastructure")
+        .joinpath("evidence", SOURCE_FILES[source])
+        .read_text(encoding="utf-8")
+    )

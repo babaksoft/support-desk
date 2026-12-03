@@ -64,18 +64,20 @@ class AnswerDraft(BaseModel):
 
     @model_validator(mode="after")
     def validate_evidence(self) -> Self:
-        """Require supporting sources for answered questions.
+        """Validate supporting sources for the draft status.
 
         Returns:
             The validated draft.
 
         Raises:
             ValueError:
-                An answered question has no evidence or repeats a source.
+                Evidence is missing, unexpected for the status, or repeated.
         """
 
         if self.status == "answered" and not self.evidence:
             raise ValueError("An answer requires evidence.")
+        if self.status == "insufficient_evidence" and self.evidence:
+            raise ValueError("An abstention requires empty evidence.")
         if len(set(self.evidence)) != len(self.evidence):
             raise ValueError("Evidence must be unique.")
 

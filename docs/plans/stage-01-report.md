@@ -612,3 +612,20 @@ Black, isort, Ruff, strict mypy, package build, Compose, Prometheus configuratio
 and relative documentation links passed. Live verification is scheduled for
 Slice 1.10 after the [deferred usage fix](stage-01.md#slice-17-add-operational-metrics-and-a-dashboard)
 and cloud telemetry decisions.
+
+## Slice 1.8: Establish the evaluation baseline
+
+The versioned dataset covers 12 authored Boardlight questions. Fixture replay
+is repeatable and records independent schema, citation, status, and tool checks.
+The grounding control passed those checks while its cited source contradicted
+its claim. The human rubric records that failure. New abstentions return an empty
+evidence list and existing saved abstentions reopen under the same contract.
+
+![Streamlit showing the synthetic refund abstention](assets/slice-1.8/abstention.png)
+
+Local verification on 2026-12-03 passed 109 tests, including six disposable
+PostgreSQL integration cases and the locked RAGAS integration through a synthetic
+OpenAI transport. Black formatted the changed files and reached the 30-second
+cap, so formatting verification remains incomplete. The
+[evaluation runbook](../learning/slice-1.8.md) records the opt-in paid procedure.
+Live model and judge evidence remains pending a fresh approved budget.

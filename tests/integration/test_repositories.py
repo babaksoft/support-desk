@@ -5,6 +5,7 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
+from sqlalchemy import text
 
 from support_desk.domain import (
     AnswerDraft,
@@ -23,15 +24,18 @@ from support_desk.infrastructure.db import (
 pytestmark = pytest.mark.integration
 
 
+@pytest.mark.parametrize("legacy_abstention", [False, True])
 @pytest.mark.asyncio
 async def test_persists_and_replays_success_with_provenance(
-    migrated_database: str,
+    migrated_database: str, legacy_abstention: bool
 ) -> None:
     """Round-trip a normalized successful draft without a model call.
 
     Args:
         migrated_database:
             Migrated disposable PostgreSQL URL.
+        legacy_abstention:
+            Simulate a saved abstention with preexisting citations.
     """
 
     engine = create_database_engine(migrated_database)
@@ -49,6 +53,21 @@ async def test_persists_and_replays_success_with_provenance(
         await repository.finish_attempt(
             admission.attempt_id, AttemptOutcome.SUCCEEDED, draft
         )
+        if legacy_abstention:
+            async with engine.begin() as connection:
+                await connection.execute(
+                    text(
+                        "UPDATE generation_attempt "
+                        "SET answer_status = 'insufficient_evidence' WHERE id = :id"
+                    ),
+                    {"id": admission.attempt_id},
+                )
+            draft = AnswerDraft(
+                status="insufficient_evidence",
+                answer=draft.answer,
+                evidence=(),
+                review_status=draft.review_status,
+            )
 
         replay = await repository.begin_attempt(request)
         assert replay.replayed is True
