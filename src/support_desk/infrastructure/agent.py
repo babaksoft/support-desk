@@ -12,9 +12,11 @@ from agents import (
     function_tool,
 )
 from openai import AsyncOpenAI
+from opentelemetry.trace import NoOpTracer, Tracer
 
 from support_desk.domain import AnswerDraft, SourceId
 from support_desk.infrastructure.references import MAX_LOOKUP_CALLS, ReferenceLookup
+from support_desk.infrastructure.telemetry import trace_operation
 
 MAX_MODEL_TURNS = 3
 MAX_OUTPUT_TOKENS = 1024
@@ -69,15 +71,30 @@ class GenerationDiagnostics:
     lookup_calls: int
 
 
+@dataclass(frozen=True)
+class _AnswerContext:
+    """Carry the bounded reference lookup and tracer for one attempt.
+
+    Attributes:
+        references:
+            Reference lookup state for the current attempt.
+        tracer:
+            Application-owned tracer for tool execution.
+    """
+
+    references: ReferenceLookup
+    tracer: Tracer
+
+
 @function_tool(failure_error_function=None)
 def lookup_references(
-    context_wrapper: RunContextWrapper[ReferenceLookup], source_ids: list[SourceId]
+    context_wrapper: RunContextWrapper[_AnswerContext], source_ids: list[SourceId]
 ) -> str:
     """Read version 1 Boardlight product sources.
 
     Args:
         context_wrapper:
-            Per-attempt lookup state and call budget.
+            Per-attempt reference lookup and tracer.
         source_ids:
             One to four unique source IDs from the available catalog.
 
@@ -85,13 +102,17 @@ def lookup_references(
         Authored product evidence with source IDs and versions.
     """
 
-    return context_wrapper.context.lookup(source_ids)
+    context = context_wrapper.context
+    with trace_operation(context.tracer, "lookup_references", "TOOL", "lookup_failed"):
+        return context.references.lookup(source_ids)
 
 
 class AgentsAnswerGenerator:
     """Adapt the Agents SDK to the product-answer capability."""
 
-    def __init__(self, client: AsyncOpenAI, model: str) -> None:
+    def __init__(
+        self, client: AsyncOpenAI, model: str, tracer: Tracer | None = None
+    ) -> None:
         """Set the explicitly configured provider client and model.
 
         Args:
@@ -99,11 +120,14 @@ class AgentsAnswerGenerator:
                 OpenAI client with bounded retries and timeout.
             model:
                 Explicit Responses model identifier.
+            tracer:
+                Optional application-owned tracer.
         """
 
         self._client = client
         self._model = model
-        self._agent = Agent[ReferenceLookup](
+        self._tracer = tracer if tracer is not None else NoOpTracer()
+        self._agent = Agent[_AnswerContext](
             name="Boardlight product assistant",
             instructions=INSTRUCTIONS,
             model=OpenAIResponsesModel(self._model, self._client),
@@ -150,48 +174,53 @@ class AgentsAnswerGenerator:
                 The output cites unread evidence or skips evidence lookup.
         """
 
-        lookup = ReferenceLookup()
-
-        result = await Runner.run(
-            self._agent,
-            question,
-            context=lookup,
-            max_turns=MAX_MODEL_TURNS,
-            run_config=RunConfig(
-                tracing_disabled=True, trace_include_sensitive_data=False
-            ),
-        )
-        draft = result.final_output_as(AnswerDraft, raise_if_incorrect_type=True)
-        returned_source_ids = lookup.seen
-        if not returned_source_ids or any(
-            item.source_id not in returned_source_ids for item in draft.evidence
+        with trace_operation(
+            self._tracer, "Generate answer", "AGENT", "generation_failed"
         ):
-            raise ValueError("Draft must cite evidence returned by the lookup tool.")
+            lookup = ReferenceLookup()
 
-        return GenerationDiagnostics(
-            draft=draft,
-            model_calls=sum(
-                response.usage.requests for response in result.raw_responses
-            ),
-            input_tokens=sum(
-                response.usage.input_tokens for response in result.raw_responses
-            ),
-            cached_input_tokens=sum(
-                response.usage.input_tokens_details.cached_tokens
-                for response in result.raw_responses
-            ),
-            output_tokens=sum(
-                response.usage.output_tokens for response in result.raw_responses
-            ),
-            reasoning_tokens=sum(
-                response.usage.output_tokens_details.reasoning_tokens
-                for response in result.raw_responses
-            ),
-            response_ids=tuple(
-                response.response_id
-                for response in result.raw_responses
-                if response.response_id is not None
-            ),
-            source_ids=tuple(sorted(returned_source_ids)),
-            lookup_calls=lookup.calls,
-        )
+            result = await Runner.run(
+                self._agent,
+                question,
+                context=_AnswerContext(lookup, self._tracer),
+                max_turns=MAX_MODEL_TURNS,
+                run_config=RunConfig(
+                    tracing_disabled=True, trace_include_sensitive_data=False
+                ),
+            )
+            draft = result.final_output_as(AnswerDraft, raise_if_incorrect_type=True)
+            returned_source_ids = lookup.seen
+            if not returned_source_ids or any(
+                item.source_id not in returned_source_ids for item in draft.evidence
+            ):
+                raise ValueError(
+                    "Draft must cite evidence returned by the lookup tool."
+                )
+
+            return GenerationDiagnostics(
+                draft=draft,
+                model_calls=sum(
+                    response.usage.requests for response in result.raw_responses
+                ),
+                input_tokens=sum(
+                    response.usage.input_tokens for response in result.raw_responses
+                ),
+                cached_input_tokens=sum(
+                    response.usage.input_tokens_details.cached_tokens
+                    for response in result.raw_responses
+                ),
+                output_tokens=sum(
+                    response.usage.output_tokens for response in result.raw_responses
+                ),
+                reasoning_tokens=sum(
+                    response.usage.output_tokens_details.reasoning_tokens
+                    for response in result.raw_responses
+                ),
+                response_ids=tuple(
+                    response.response_id
+                    for response in result.raw_responses
+                    if response.response_id is not None
+                ),
+                source_ids=tuple(sorted(returned_source_ids)),
+                lookup_calls=lookup.calls,
+            )

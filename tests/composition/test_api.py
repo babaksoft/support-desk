@@ -1,5 +1,7 @@
 """Verify API composition from environment settings."""
 
+from unittest.mock import patch
+
 import pytest
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
@@ -30,12 +32,20 @@ def test_builds_disabled_api_without_provider_settings(
         "SUPPORT_DESK_COGNITO_ISSUER",
         "SUPPORT_DESK_COGNITO_CLIENT_ID",
         "SUPPORT_DESK_OPERATOR_GROUP",
+        "SUPPORT_DESK_PHOENIX",
     ):
         monkeypatch.delenv(name, raising=False)
 
-    with TestClient(build_app()) as client:
+    with (
+        patch(
+            "support_desk.composition.api.create_phoenix_provider"
+        ) as create_provider,
+        TestClient(build_app()) as client,
+    ):
         assert client.get("/health/live").status_code == 200
         assert client.get("/health/ready").status_code == 503
+
+    create_provider.assert_not_called()
 
 
 @pytest.mark.parametrize("enable_value", ["true", "yes", "2"])

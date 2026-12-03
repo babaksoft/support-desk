@@ -33,8 +33,22 @@ services:
       SUPPORT_DESK_AUTH_MODE: local
       SUPPORT_DESK_ENABLE_INFERENCE: ${SUPPORT_DESK_ENABLE_INFERENCE:-0}
       SUPPORT_DESK_MODEL: ${SUPPORT_DESK_MODEL:-}
+      SUPPORT_DESK_PHOENIX: ${SUPPORT_DESK_PHOENIX:-off}
     ports:
       - "127.0.0.1:8000:8000"
+
+  phoenix:
+    image: arizephoenix/phoenix:20.1.0@sha256:ba16766ace2aaadd4cda8a8d41c655c6e0eee1b3b5deccda4456184b8636bd22
+    profiles: [tracing]
+    environment:
+      PHOENIX_ALLOW_EXTERNAL_RESOURCES: "false"
+      PHOENIX_DEFAULT_RETENTION_POLICY_DAYS: "7"
+      PHOENIX_ENABLE_AUTH: "false"
+      PHOENIX_WORKING_DIR: /var/lib/phoenix
+    ports:
+      - "127.0.0.1:6006:6006"
+    volumes:
+      - support-desk-phoenix:/var/lib/phoenix
 
   ui:
     build: .
@@ -65,3 +79,4 @@ services:
 
 volumes:
   support-desk-postgres:
+  support-desk-phoenix:

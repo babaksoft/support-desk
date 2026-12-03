@@ -549,4 +549,29 @@ experiment shares an RDS administrator between the API and migrator. Task
 replacement refreshes the injected password after rotation. The
 [platform runbook](../../terraform/platform/README.md) covers the budget,
 schema-compatible image rollback, replacement smoke, and teardown. Live RDS
-provisioning and verification are pending approval of a Slice 1.5 cloud budget.
+provisioning and verification move to Slice 1.10, subject to agreement on the cloud budget.
+
+## Slice 1.6: Trace the agent journey in Phoenix
+
+The hypothesis was that static operation names, timing, and outcomes would show
+where generation failed while keeping support content out of telemetry. Two local
+traces from the real Agents SDK with synthetic Responses output each showed
+the question request, the agent run, and the reference tool on the same trace.
+The successful request returned HTTP 200. The rejected source selection returned
+HTTP 502, with `lookup_failed` on the tool span. Serialized OTLP tests verified
+the attribute allowlist and the absence of support content, identifiers, and raw
+exceptions. These traces identify the failed step. Assessing grounding still
+requires the draft and its cited evidence.
+
+Local verification on 2026-12-03 used Phoenix 20.1.0, OpenTelemetry 1.45.2,
+and PostgreSQL 17.12. The two traces survived Phoenix container replacement.
+With Phoenix stopped, export failed in the background and the API still saved
+and reopened a new draft. The built API image also sent an HTTP 503 span over
+the Compose network with inference disabled. The local Phoenix port was bound
+to loopback.
+
+All 94 deterministic tests and all five PostgreSQL integration tests passed.
+isort, Ruff, strict mypy, Compose configuration, and documentation checks passed.
+Black reformatted three files before reaching the 30-second cap. Black verification
+remains incomplete. Cloud tracing and paid model verification are scheduled for
+Slice 1.10.

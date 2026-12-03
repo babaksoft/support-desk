@@ -1,6 +1,6 @@
 # Support Desk Design
 
-Last updated: 2026-12-02
+Last updated: 2026-12-03
 
 ## Purpose and scope
 
@@ -164,6 +164,13 @@ separate from telemetry data flow. Define redaction, retention, access, and expo
 destinations explicitly. Operator access and account-tool authorization are enforced
 by application code. Treat retrieved content as untrusted data, not instructions.
 Telemetry outages must not silently alter business outcomes.
+
+Local Phoenix receives opt-in OpenTelemetry traces with explicit operation names,
+timing, HTTP status, and bounded failure categories. Spans omit question, draft,
+and tool content, identifiers from business records, headers, and raw exceptions.
+The local collector and viewer use a loopback port and trusted Compose network,
+with seven-day trace retention on a dedicated local volume. The application
+exports from a bounded background queue, and trace delivery is best effort.
 
 ### Reliability and capacity
 
