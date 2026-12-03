@@ -539,6 +539,10 @@ loaded the three bundled RDS trust anchors, and ran Alembic to the expected head
 using the deployment-style PostgreSQL environment variables. isort, Ruff, mypy,
 and documentation checks passed. Black reached its 30-second cap.
 
+A local Chromium session reopened a saved draft served by a synthetic API fixture.
+
+![Saved question, unreviewed draft, and versioned evidence](assets/slice-1.5/saved-draft.png)
+
 The release configuration uses private, encrypted RDS storage and a one-shot
 migration container with a PostgreSQL advisory lock. The short synthetic-data
 experiment shares an RDS administrator between the API and migrator. Task
