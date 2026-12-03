@@ -30,7 +30,9 @@ are done. Slice 1.4 is also done: local PostgreSQL persistence records interacti
 successful drafts, safe failure outcomes, model/evidence provenance, idempotent
 submissions, and explicit retry linkage through a reviewed Alembic baseline and
 short SQLAlchemy transactions. Disposable migration/repository tests and CI database
-orchestration are in place; cloud PostgreSQL provisioning remains in Slice 1.5.
+orchestration are in place. Slice 1.5 adds an owner-scoped saved-draft history
+and private RDS release configuration. Live provisioning and replacement
+verification are pending a renewed cloud budget.
 Preparation B is done:
 Boardlight's initial reference pack and example questions are authored and checked.
 Plan implementation one stage

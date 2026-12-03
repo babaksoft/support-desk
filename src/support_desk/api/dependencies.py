@@ -10,6 +10,7 @@ from support_desk.application import (
     AnswerService,
     OperatorAccessDenied,
     OperatorAuthorizer,
+    SavedInteractionService,
 )
 from support_desk.domain import (
     AccessTokenAuthenticator,
@@ -43,6 +44,33 @@ def require_generation(request: Request) -> AnswerService:
             message="Generation is not configured.",
         )
 
+    return service
+
+
+def require_saved_interactions(request: Request) -> SavedInteractionService:
+    """Resolve the configured saved interaction service.
+
+    Args:
+        request:
+            Current HTTP request.
+
+    Returns:
+        Configured service for saved interaction reads.
+
+    Raises:
+        ApiError:
+            Saved interaction storage is unavailable.
+    """
+
+    service = cast(
+        SavedInteractionService | None, request.app.state.saved_interaction_service
+    )
+    if service is None:
+        raise ApiError(
+            status_code=503,
+            code="persistence_unavailable",
+            message="Saved draft storage is unavailable.",
+        )
     return service
 
 

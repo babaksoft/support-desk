@@ -109,6 +109,7 @@ run "creates_bounded_bootstrap_resources" {
         "ec2:GetSecurityGroupsForVpc",
         "ecs:DescribeServiceDeployments",
         "ecs:ListServiceDeployments",
+        "rds:DescribeDBInstances",
         ] : contains(
         jsondecode(aws_iam_role_policy.github_plan_platform.policy).Statement[0].Action,
         action,
@@ -139,6 +140,7 @@ run "creates_bounded_bootstrap_resources" {
       ) == toset([
         "ecs.amazonaws.com",
         "elasticloadbalancing.amazonaws.com",
+        "rds.amazonaws.com",
     ])
     error_message = "Service-linked role creation must stay limited to required services."
   }

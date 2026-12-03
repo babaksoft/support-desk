@@ -14,6 +14,11 @@ from support_desk.domain.interactions import (
     GenerationRequest,
     InvalidGenerationRetry,
 )
+from support_desk.domain.saved_interactions import (
+    SavedInteraction,
+    SavedInteractionRepository,
+    SavedInteractionSummary,
+)
 
 __all__ = [
     "AccessTokenAuthenticator",
@@ -28,5 +33,8 @@ __all__ = [
     "GenerationRepository",
     "GenerationRequest",
     "InvalidGenerationRetry",
+    "SavedInteraction",
+    "SavedInteractionRepository",
+    "SavedInteractionSummary",
     "SourceId",
 ]

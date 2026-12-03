@@ -512,3 +512,41 @@ four files to reformat but reached its required 30-second cap; the compatible fo
 applied those changes, and Black was not retried after timeout. See the
 [implementation report](stage-01-report.md#slice-14) and
 [learning conclusion](../learning/slice-1.4.md).
+
+## Slice 1.5: Save and reopen through the UI
+
+The learning hypothesis was that a product-question interaction can support
+reopening before the application needs a case lifecycle. The generation path
+already records the question, attempt, draft, and evidence. The read path
+projects only successful drafts into the authenticated owner's history. The
+operator can reopen the same unreviewed output without a provider call. A
+support case later adds investigation, review, and resolution.
+
+The Streamlit form reuses the submission UUID when resending the same question
+in a session. The API lists summaries newest first and loads the stored draft by
+interaction ID. Failed attempts retain their safe outcome for provenance and
+stay out of saved-draft history. The existing Alembic revision is unchanged.
+
+Local verification on 2026-12-02 used PostgreSQL 17.12 and a deterministic
+generator. The API saved one result for duplicate submissions, reopened the
+same draft and evidence after replacing the API instance, rejected access by
+another operator, and left synthetic bearer and provider diagnostic values out
+of stored records. A Streamlit test reopened a saved draft in a fresh session.
+Terraform validation and mocked tests covered the private encrypted database,
+ECS secret injection, and the migration prerequisite for API startup. All 97
+pytest tests passed with PostgreSQL enabled. The local image built successfully,
+loaded the three bundled RDS trust anchors, and ran Alembic to the expected head
+using the deployment-style PostgreSQL environment variables. isort, Ruff, mypy,
+and documentation checks passed. Black reached its 30-second cap.
+
+A local Chromium session reopened a saved draft served by a synthetic API fixture.
+
+![Saved question, unreviewed draft, and versioned evidence](assets/slice-1.5/saved-draft.png)
+
+The release configuration uses private, encrypted RDS storage and a one-shot
+migration container with a PostgreSQL advisory lock. The short synthetic-data
+experiment shares an RDS administrator between the API and migrator. Task
+replacement refreshes the injected password after rotation. The
+[platform runbook](../../terraform/platform/README.md) covers the budget,
+schema-compatible image rollback, replacement smoke, and teardown. Live RDS
+provisioning and verification are pending approval of a Slice 1.5 cloud budget.

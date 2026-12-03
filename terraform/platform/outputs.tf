@@ -54,7 +54,7 @@ output "streamlit_auth_secret_arn" {
 }
 
 output "postgresql_subnet_group_name" {
-  description = "Reserved private subnet group for the later PostgreSQL slice."
-  value       = aws_db_subnet_group.future_postgresql.name
+  description = "Private subnet group for the application PostgreSQL instance."
+  value       = aws_db_subnet_group.postgresql.name
 }
 

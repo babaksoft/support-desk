@@ -166,6 +166,8 @@ required database explicitly. Default tests require no unstated services or keys
 
 ## Slice 1.5: Save and reopen through the UI
 
+**Status: Local implementation ready for review. Cloud verification pending.**
+
 Expose saved questions and drafts through API and UI. Provision the agreed durable
 cloud PostgreSQL storage and deploy the complete ask/save/reopen journey.
 

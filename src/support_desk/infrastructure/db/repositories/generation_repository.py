@@ -15,6 +15,8 @@ from support_desk.domain import (
     GenerationAdmission,
     GenerationRequest,
     InvalidGenerationRetry,
+    SavedInteraction,
+    SavedInteractionSummary,
 )
 from support_desk.infrastructure.db.models import (
     DbAttemptEvidence,
@@ -126,6 +128,83 @@ class DbGenerationRepository:
                     )
                     for evidence in draft.evidence
                 ]
+
+    async def list_saved(
+        self, operator_subject: str, limit: int, offset: int
+    ) -> list[SavedInteractionSummary]:
+        """List questions with a completed draft for one authenticated owner.
+
+        Args:
+            operator_subject:
+                Authenticated owner of the saved interactions.
+            limit:
+                Maximum number of summaries to return.
+            offset:
+                Number of summaries to skip.
+
+        Returns:
+            Saved questions in reverse acceptance order.
+        """
+
+        statement = (
+            select(DbInteraction.id, DbInteraction.question, DbInteraction.created_at)
+            .where(
+                DbInteraction.operator_subject == operator_subject,
+                DbInteraction.attempts.any(
+                    DbGenerationAttempt.outcome == AttemptOutcome.SUCCEEDED.value
+                ),
+            )
+            .order_by(DbInteraction.created_at.desc(), DbInteraction.id.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+        async with self._session_factory() as session:
+            rows = await session.execute(statement)
+            return [
+                SavedInteractionSummary(
+                    id=interaction_id, question=question, created_at=created_at
+                )
+                for interaction_id, question, created_at in rows
+            ]
+
+    async def get_saved(
+        self, operator_subject: str, interaction_id: UUID
+    ) -> SavedInteraction | None:
+        """Load a completed draft and evidence for its authenticated owner.
+
+        Args:
+            operator_subject:
+                Authenticated owner of the saved interaction.
+            interaction_id:
+                Stable support-interaction identity.
+
+        Returns:
+            Matching saved interaction if visible to the owner.
+        """
+
+        statement = (
+            select(DbGenerationAttempt)
+            .join(DbGenerationAttempt.interaction)
+            .where(
+                DbInteraction.id == interaction_id,
+                DbInteraction.operator_subject == operator_subject,
+                DbGenerationAttempt.outcome == AttemptOutcome.SUCCEEDED.value,
+            )
+            .options(
+                selectinload(DbGenerationAttempt.evidence),
+                selectinload(DbGenerationAttempt.interaction),
+            )
+        )
+        async with self._session_factory() as session:
+            attempt = await session.scalar(statement)
+            if attempt is None:
+                return None
+            return SavedInteraction(
+                id=attempt.interaction.id,
+                question=attempt.interaction.question,
+                created_at=attempt.interaction.created_at,
+                draft=self._to_draft(attempt),
+            )
 
     async def purge_expired(self, before: datetime) -> int:
         """Delete interactions whose retention deadline has passed.

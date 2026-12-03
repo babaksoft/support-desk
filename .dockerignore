@@ -6,6 +6,7 @@
 !alembic.ini
 !alembic/
 !alembic/**
+!terraform/platform/rds-us-east-1.pem
 !src/
 !src/**
 **/__pycache__

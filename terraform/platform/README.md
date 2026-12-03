@@ -1,28 +1,35 @@
 # Terraform application platform
 
-This stack defines the temporary Slice 1.3 application platform in `us-east-1`.
-It creates the network, immutable ECR repository, one stopped ECS/Fargate service,
-public HTTPS load balancer, application DNS records, Cognito user pool, runtime secret
-containers, log group, and private subnet group reserved for PostgreSQL. It does not
-create the external Google OAuth client, put an OpenAI credential into its secret,
-push an image, or start a task.
+This stack defines the temporary Support Desk learning platform in `us-east-1`.
+It creates the network, immutable ECR repository, initially stopped ECS/Fargate
+service, public HTTPS load balancer, DNS records, Cognito user pool, private RDS
+PostgreSQL instance, runtime secret containers, and log group. The Google OAuth
+client, OpenAI credential, and release image are prepared separately.
 
 ## Architecture and cost boundary
 
-Route 53 points `support-desk.babaksoft.dev` to the public ALB in two public
-application subnets. The ALB terminates HTTPS with a DNS-validated ACM certificate.
-Its security group accepts IPv4 HTTPS traffic, and the task security group allows
-only the ALB to reach Streamlit. Streamlit calls FastAPI over the task-local loopback interface. A single
-task can run in either of two public application subnets with an explicitly assigned
-public IPv4 address for outbound model and AWS calls. There is no NAT gateway.
-Two separate private subnets and an RDS subnet group reserve the accepted later
-PostgreSQL destination; this stack provisions no database.
+Route 53 points `support-desk.babaksoft.dev` to the public ALB in two application
+subnets. The ALB terminates HTTPS with a DNS-validated ACM certificate and forwards
+to Streamlit. Streamlit calls FastAPI over task-local loopback. A task runs in one
+of the two public application subnets with an explicitly assigned public IPv4
+address for AWS and model calls.
 
-The default desired count is zero. An ALB, public IPv4
-address, Fargate task, logs, secrets, and image storage are billable when created or
-used. The account budget alert is observational, not an enforced service limit.
-Do not apply this stack without renewed live-execution approval under the agreed
-USD 10 experiment budget.
+A single-AZ PostgreSQL 17 `db.t4g.micro` instance uses 20 GiB encrypted gp3
+storage and retains automated backups for seven days while provisioned. The RDS
+subnet group spans two private subnets. The database security group allows port
+5432 from the ECS task security group. RDS retains its data across application
+deployments, scaling the service to zero, and task replacement. The local Compose
+volume has an independent lifecycle.
+
+**Billable:** even at the default task count of zero, provisioning creates an ALB
+and RDS instance that accrue charges. Estimate the approved window using instance
+hours, storage for the window, backup/storage overages, Secrets Manager, ALB
+hours and capacity units, public IPv4, Fargate, logs, ECR and model calls. Allow
+for burst CPU credits and teardown time. Agree the target account, budget,
+time limit, and teardown owner before applying. The previous USD 10 ceiling
+covered the Slice 1.3 experiment. The account alert reports spend after it occurs.
+See [RDS pricing](https://aws.amazon.com/rds/postgresql/pricing/) and the
+[pricing calculator](https://calculator.aws/).
 
 ## Review locally
 
@@ -65,8 +72,8 @@ CNAME. The parent zone is managed outside this stack. Keep the CNAME in DNS whil
 the certificate is in use so ACM can renew it.
 
 Before the first platform plan through GitHub, review and apply the updated
-[bootstrap policy](../bootstrap/README.md) so the OIDC roles have the certificate
-and DNS permissions. Confirm the zone ID and that the former CloudFront platform
+[bootstrap policy](../bootstrap/README.md) so the OIDC roles have the certificate,
+DNS, and RDS permissions. Confirm the zone ID and that the former CloudFront platform
 was torn down. The platform inputs and bootstrap permissions must agree if the
 hostname or zone changes.
 
@@ -80,6 +87,17 @@ task starts. Start a replacement task after rotating the key. If an older
 deployment stored the entire secret as a plain string, save it in this Key/value
 format before applying the task definition. Never pass the key as a Terraform
 variable.
+
+RDS creates and rotates its master password in Secrets Manager. The API and
+migration container receive the password on task startup. Terraform and GitHub
+receive only the secret ARN. PostgreSQL clients verify the server hostname with
+the regional CA bundle copied into the image. Refresh the checked-in bundle from
+AWS when its trust anchors change. [AWS RDS regional CA bundle](https://truststore.pki.rds.amazonaws.com/us-east-1/us-east-1-bundle.pem)
+
+When RDS rotates the password, replace the task to refresh its injected value. Both containers use the same
+database administrator in this synthetic-data learning environment, so an API
+compromise would have database-wide privileges. The UI receives only its own
+authentication secrets.
 
 The first stopped-service `provision` operation produces the exact callbacks. Before
 applying the federation update, create a Google Auth Platform web client in testing
@@ -121,22 +139,40 @@ Operations are deliberately separate:
 - `plan` reads remote state and renders a plan for a supplied image digest and task
   count without changing AWS.
 - `provision` applies the stopped platform with the all-zero placeholder digest. It
-  creates the ECR repository and callback outputs but starts no task.
+  creates RDS, the ECR repository, and callback outputs before any application
+  task starts.
 - `deploy` builds the current commit as `git-<commit>`, reuses that immutable tag on
   a retry, records the ECR digest, populates the runtime secret, and applies exactly
-  that digest with one task.
-- `rollback` verifies a supplied prior digest still exists, reapplies it, and waits
-  for ECS steady state. The ECS deployment circuit breaker also rolls back a failed
+  that digest with one task. The task runs `alembic upgrade head` in a one-shot
+  container from the same image. PostgreSQL serializes migration transactions
+  during overlapping starts. The API starts only after migration succeeds.
+  Review the `migrate` log stream if ECS reports a startup failure.
+- `rollback` verifies the prior digest in ECR, reapplies it, and waits for ECS
+  steady state. Select a digest with the RDS CA bundle and migrations compatible
+  with the current database revision. Preserve forward-compatible schema changes
+  across image rollback. The ECS circuit breaker also rolls back a failed
   in-progress deployment to its last completed revision.
 - `stop` resolves the currently configured digest and applies a desired count of
-  zero while retaining the platform.
+  zero while retaining the platform and its database charges.
 - `destroy` requires the exact `destroy-support-desk` confirmation, renders the
-  destroy plan, deletes retained ECR images, and applies the plan. Image deletion is
-  irreversible. The seven-day Secrets Manager recovery window and bootstrap state
-  resources remain.
+  destroy plan, deletes retained ECR images, and applies the plan. This permanently
+  deletes the synthetic learning database, including automated backups. Export or
+  snapshot any approved data to retain before confirmation and track any ongoing
+  snapshot charges. The bootstrap state resources and recoverable application
+  secrets have separate lifecycles.
 
 Deploy and rollback finish with a non-billable HTTPS/Streamlit reachability smoke.
-That smoke does not authenticate, call FastAPI, or invoke a model. Live Google
-federation, browser-session evidence, unauthorized API evidence, and the budgeted
-ask/draft journey must be completed before this slice can claim live verification.
+For the authorized Slice 1.5 release check:
 
+1. Verify the migration container exited successfully and the release task is
+   healthy. Sign in as an operator, generate one budgeted draft from an authored
+   question, and record its evidence and current ECS task ARN.
+2. Open **Saved drafts** and reopen the same question. Use the protected workflow
+   to stop the service, then select `rollback` with that same immutable digest. Verify that ECS
+   reports a different task ARN and reopen the same draft from a fresh browser
+   session. This step uses stored evidence and requires no further inference.
+3. Verify that a session outside the operator group receives an authorization
+   failure and a different operator cannot see the saved draft. Record the release
+   digest, task replacement, and smoke evidence using synthetic data.
+4. Run the approved teardown after the verification window. Confirm the RDS
+   instance, automated backups, release images, and application stack are gone.

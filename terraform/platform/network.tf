@@ -52,9 +52,9 @@ resource "aws_route_table_association" "public_application" {
   subnet_id      = aws_subnet.application[each.key].id
 }
 
-resource "aws_db_subnet_group" "future_postgresql" {
+resource "aws_db_subnet_group" "postgresql" {
   name        = "${local.name}-postgresql"
-  description = "Private database subnets reserved for Stage 1 PostgreSQL."
+  description = "Private subnets for the application PostgreSQL instance."
   subnet_ids = [
     aws_subnet.application["database-1"].id,
     aws_subnet.application["database-2"].id,
@@ -65,3 +65,8 @@ resource "aws_db_subnet_group" "future_postgresql" {
   }
 }
 
+
+moved {
+  from = aws_db_subnet_group.future_postgresql
+  to   = aws_db_subnet_group.postgresql
+}

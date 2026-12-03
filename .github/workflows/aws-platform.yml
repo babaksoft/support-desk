@@ -1,6 +1,15 @@
 name: AWS platform
 
 on:
+  pull_request:
+    paths:
+      - "terraform/**"
+      - ".github/workflows/aws-platform.yml"
+  push:
+    branches: [master]
+    paths:
+      - "terraform/**"
+      - ".github/workflows/aws-platform.yml"
   workflow_dispatch:
     inputs:
       operation:
@@ -35,7 +44,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: support-desk-aws-platform
+  group: ${{ github.event_name == 'workflow_dispatch' && 'support-desk-aws-platform' || github.run_id }}
   cancel-in-progress: false
 
 env:
@@ -48,7 +57,11 @@ env:
 
 jobs:
   validate:
-    name: Validate Terraform
+    name: Validate Terraform (${{ matrix.stack }})
+    strategy:
+      fail-fast: false
+      matrix:
+        stack: [bootstrap, platform]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -62,17 +75,17 @@ jobs:
           terraform_version: "1.17.1"
           terraform_wrapper: false
       - name: Initialize without remote state
-        run: terraform -chdir=terraform/platform init -backend=false
+        run: terraform -chdir=terraform/${{ matrix.stack }} init -backend=false
       - name: Check formatting
-        run: terraform -chdir=terraform/platform fmt -check
+        run: terraform -chdir=terraform/${{ matrix.stack }} fmt -check
       - name: Validate configuration
-        run: terraform -chdir=terraform/platform validate
+        run: terraform -chdir=terraform/${{ matrix.stack }} validate
       - name: Run mocked tests
-        run: terraform -chdir=terraform/platform test
+        run: terraform -chdir=terraform/${{ matrix.stack }} test
 
   plan:
     name: Plan platform
-    if: inputs.operation == 'plan'
+    if: github.event_name == 'workflow_dispatch' && inputs.operation == 'plan'
     needs: validate
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -121,10 +134,10 @@ jobs:
 
   operate:
     name: Apply platform operation
-    if: inputs.operation != 'plan'
+    if: github.event_name == 'workflow_dispatch' && inputs.operation != 'plan'
     needs: validate
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: learning
     permissions:
       contents: read

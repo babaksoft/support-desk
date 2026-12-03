@@ -23,3 +23,7 @@ class GenerationRetryRejected(Exception):
 
 class GenerationPersistenceFailed(Exception):
     """Signal unavailable durable generation persistence."""
+
+
+class InteractionStorageUnavailable(Exception):
+    """Signal that saved interaction storage could not be read."""
