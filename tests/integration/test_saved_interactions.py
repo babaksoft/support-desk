@@ -1,10 +1,11 @@
 """Verify saving and reopening through the API on disposable PostgreSQL."""
 
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from requests import ConnectionError
 from sqlalchemy import text
 
 from support_desk.api import create_app
@@ -17,7 +18,12 @@ from support_desk.domain import (
     AnswerGenerator,
     AuthenticatedActor,
 )
-from support_desk.infrastructure import LocalOperatorAuthenticator
+from support_desk.infrastructure import (
+    LocalOperatorAuthenticator,
+    QuestionTracingMiddleware,
+    create_phoenix_provider,
+    manage_tracing,
+)
 from support_desk.infrastructure.db import (
     DbGenerationRepository,
     create_database_engine,
@@ -31,7 +37,7 @@ pytestmark = pytest.mark.integration
 async def test_reopens_one_saved_draft_after_api_replacement(
     migrated_database: str, draft: AnswerDraft, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """Verify idempotent storage, owner isolation, and model-free reopening.
+    """Verify durable reopening and owner isolation during a collector outage.
 
     Args:
         migrated_database:
@@ -52,32 +58,46 @@ async def test_reopens_one_saved_draft_after_api_replacement(
         "question": "How many boards can a Free workspace have?",
         "submission_id": str(uuid4()),
     }
+    provider = create_phoenix_provider("http://127.0.0.1:6006/v1/traces")
     app = create_app(
         AnswerService(generator, repository, "synthetic-model"),
+        managed_resources=(manage_tracing(provider),),
         authenticator=LocalOperatorAuthenticator("operators"),
         saved_interactions=SavedInteractionService(repository),
     )
+    app.add_middleware(
+        QuestionTracingMiddleware, tracer=provider.get_tracer("support_desk")
+    )
     try:
-        async with AsyncClient(
-            transport=ASGITransport(app=app),
-            base_url="http://test",
-            headers={"Authorization": f"Bearer {access_token}"},
-        ) as client:
-            first = await client.post("/questions", json=submission)
-            duplicate = await client.post("/questions", json=submission)
-            assert first.status_code == duplicate.status_code == 200
-            assert first.json() == duplicate.json() == draft.model_dump(mode="json")
-            conflict = await client.post(
-                "/questions", json={**submission, "question": "A different question"}
-            )
-            assert conflict.status_code == 409
-            failure = await client.post(
-                "/questions",
-                json={"question": "A failed question", "submission_id": str(uuid4())},
-            )
-            assert failure.status_code == 502
-            assert provider_failure not in failure.text
+        with patch("requests.Session.send", side_effect=ConnectionError) as send:
+            async with (
+                app.router.lifespan_context(app),
+                AsyncClient(
+                    transport=ASGITransport(app=app),
+                    base_url="http://test",
+                    headers={"Authorization": f"Bearer {access_token}"},
+                ) as client,
+            ):
+                first = await client.post("/questions", json=submission)
+                duplicate = await client.post("/questions", json=submission)
+                assert first.status_code == duplicate.status_code == 200
+                assert first.json() == duplicate.json() == draft.model_dump(mode="json")
+                conflict = await client.post(
+                    "/questions",
+                    json={**submission, "question": "A different question"},
+                )
+                assert conflict.status_code == 409
+                failure = await client.post(
+                    "/questions",
+                    json={
+                        "question": "A failed question",
+                        "submission_id": str(uuid4()),
+                    },
+                )
+                assert failure.status_code == 502
+                assert provider_failure not in failure.text
 
+        assert send.called
         assert generator.generate.await_count == 2
 
         async with save_engine.connect() as connection:
@@ -97,6 +117,7 @@ async def test_reopens_one_saved_draft_after_api_replacement(
 
     monkeypatch.setenv("SUPPORT_DESK_ENABLE_INFERENCE", "0")
     monkeypatch.setenv("SUPPORT_DESK_AUTH_MODE", "local")
+    monkeypatch.setenv("SUPPORT_DESK_PHOENIX", "off")
     replacement = build_app()
     async with replacement.router.lifespan_context(replacement):
         async with AsyncClient(

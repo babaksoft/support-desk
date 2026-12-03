@@ -2,7 +2,7 @@
 
 import os
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Literal, Self
 
 from fastapi import FastAPI
@@ -29,6 +29,9 @@ from support_desk.infrastructure import (
     AgentsAnswerGenerator,
     CognitoAccessTokenAuthenticator,
     LocalOperatorAuthenticator,
+    QuestionTracingMiddleware,
+    create_phoenix_provider,
+    manage_tracing,
 )
 from support_desk.infrastructure.db import (
     DbGenerationRepository,
@@ -234,7 +237,7 @@ class DatabaseSettings(BaseModel):
 
 
 def build_app() -> FastAPI:
-    """Build an API with optional, explicitly enabled inference.
+    """Build an API with optional inference and local tracing.
 
     Returns:
         Configured API with independently enabled persistence and inference.
@@ -245,40 +248,73 @@ def build_app() -> FastAPI:
     authorizer = OperatorAuthorizer(required_group=authentication.operator_group)
 
     inference = InferenceSettings.from_environment()
-    if not inference.enabled and not os.environ.get("DATABASE_URL", "").strip():
-        return create_app(
-            authenticator=authenticator,
-            operator_authorizer=authorizer,
+    endpoint = _local_phoenix_endpoint(authentication.mode)
+    resources: list[AbstractAsyncContextManager[object]] = []
+    service = None
+    saved_interactions = None
+
+    if inference.enabled or os.environ.get("DATABASE_URL", "").strip():
+        database = DatabaseSettings.from_environment()
+        engine = create_database_engine(database.url.get_secret_value())
+        resources.append(_manage_database_engine(engine))
+        repository = DbGenerationRepository(create_session_factory(engine))
+        saved_interactions = SavedInteractionService(repository)
+
+    provider = create_phoenix_provider(endpoint) if endpoint else None
+    tracer = provider.get_tracer("support_desk") if provider else None
+    if provider is not None:
+        resources.insert(0, manage_tracing(provider))
+
+    if inference.enabled:
+        client = AsyncOpenAI(
+            api_key=inference.api_key.get_secret_value(), max_retries=0, timeout=40
+        )
+        resources.append(client)
+        service = AnswerService(
+            AgentsAnswerGenerator(client, inference.model, tracer),
+            repository,
+            inference.model,
         )
 
-    database = DatabaseSettings.from_environment()
-    engine = create_database_engine(database.url.get_secret_value())
-    repository = DbGenerationRepository(create_session_factory(engine))
-    saved_interactions = SavedInteractionService(repository)
-    if not inference.enabled:
-        return create_app(
-            managed_resources=(_manage_database_engine(engine),),
-            authenticator=authenticator,
-            operator_authorizer=authorizer,
-            saved_interactions=saved_interactions,
-        )
-
-    client = AsyncOpenAI(
-        api_key=inference.api_key.get_secret_value(), max_retries=0, timeout=40
-    )
-    service = AnswerService(
-        AgentsAnswerGenerator(client, inference.model),
-        repository,
-        inference.model,
-    )
-
-    return create_app(
+    app = create_app(
         service,
-        managed_resources=(client, _manage_database_engine(engine)),
+        managed_resources=resources,
         saved_interactions=saved_interactions,
         authenticator=authenticator,
         operator_authorizer=authorizer,
     )
+    if tracer is not None:
+        app.add_middleware(QuestionTracingMiddleware, tracer=tracer)
+    return app
+
+
+def _local_phoenix_endpoint(auth_mode: str) -> str | None:
+    """Resolve explicit local tracing settings to a fixed collector URL.
+
+    Args:
+        auth_mode:
+            Authentication adapter selected for the API.
+
+    Returns:
+        Local OTLP collector URL when tracing is enabled.
+
+    Raises:
+        ValueError:
+            The tracing mode is unknown or requires local authentication.
+    """
+
+    mode = os.environ.get("SUPPORT_DESK_PHOENIX", "off")
+    if mode == "off":
+        return None
+    endpoints = {
+        "host": "http://127.0.0.1:6006/v1/traces",
+        "compose": "http://phoenix:6006/v1/traces",
+    }
+    if mode not in endpoints:
+        raise ValueError("SUPPORT_DESK_PHOENIX must be off, host, or compose.")
+    if auth_mode != "local":
+        raise ValueError("Local Phoenix tracing requires local authentication mode.")
+    return endpoints[mode]
 
 
 def _build_authenticator(

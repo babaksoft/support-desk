@@ -166,7 +166,7 @@ required database explicitly. Default tests require no unstated services or keys
 
 ## Slice 1.5: Save and reopen through the UI
 
-**Status: Local implementation ready for review. Cloud verification pending.**
+**Status: Complete. Live verification is scheduled for Slice 1.10.**
 
 Expose saved questions and drafts through API and UI. Provision the agreed durable
 cloud PostgreSQL storage and deploy the complete ask/save/reopen journey.
@@ -177,15 +177,24 @@ survive application task replacement; secrets are absent from stored records.
 
 ## Slice 1.6: Trace the agent journey in Phoenix
 
-Instrument and correlate application, agent, and tool spans. Provision local Phoenix
-and the agreed cloud collection/storage arrangement. Document trace content,
-redaction, retention, access, destinations, and export toggles. Configure additional
-framework exporters deliberately.
+**Status: Local implementation and verification complete. Live verification is scheduled for Slice 1.10.**
 
-Learning: use a real trace to explain a failed or ungrounded answer.
-Verification: inspect a correlated trace, exercise a tool error and unavailable
-collector, and verify redaction/access. Telemetry failure must preserve successful
-business outcomes. Deploy and demonstrate.
+Instrument the question request, the Agents SDK run, and the reference lookup
+with explicit OpenTelemetry spans and OpenInference span kinds. Export only
+allowlisted metadata to local Phoenix when enabled. Use a loopback-only Compose
+port and a dedicated SQLite volume with seven-day retention. Keep the SDK trace
+exporter disabled. See the [local setup and data flow](../../README.md#local-phoenix-tracing).
+
+Learning: identify where a draft failed using the request outcome, the agent
+span, and the tool's safe error category.
+
+Verification: inspect successful and rejected lookups in local Phoenix using
+synthetic model responses. Assert the serialized trace contains only allowlisted
+fields. Exercise a collector outage while saving and reopening through disposable
+PostgreSQL. Agree on cloud hosting, authenticated ingestion and viewer access,
+durable storage, retention, and budget before cloud execution. Live deployment
+and demonstration are scheduled for Slice 1.10.
+See the [local verification record](stage-01-report.md#slice-16-trace-the-agent-journey-in-phoenix).
 
 ## Slice 1.7: Add operational metrics and a dashboard
 

@@ -41,8 +41,9 @@ Account tools and case workflows remain planned.
 
 Model inference and model-based evaluations may transmit selected inputs to cloud
 providers and incur charges. AWS deployment incurs infrastructure charges.
-SDK tracing is disabled per run, including sensitive trace content. No telemetry
-exporter is configured. PostgreSQL stores the authenticated subject, question,
+The OpenAI Agents SDK trace exporter stays disabled. Optional local Phoenix
+tracing sends timing and outcome metadata to the local collector. PostgreSQL
+stores the authenticated subject, question,
 submission/retry identities, model identifier, timestamps, safe outcome, and a
 successful draft with evidence. Failures are stored as safe categories. Saved
 drafts are visible only to the operator who asked the question. Interactions
@@ -93,6 +94,9 @@ After the locked install above:
 uv run uvicorn support_desk.composition.api:build_app --factory --host 127.0.0.1 --port 8000 --workers 1 --limit-concurrency 8 --no-access-log
 ```
 
+For opt-in traces from this host process,
+[start the standalone Phoenix collector](#local-phoenix-tracing).
+
 Open `http://127.0.0.1:8000/docs` for the contract. In the default configuration,
 liveness succeeds and readiness/question generation return 503. Readiness checks
 generation and authentication configuration only; it does not contact OpenAI,
@@ -121,6 +125,7 @@ explicitly enabled.
 | `SUPPORT_DESK_PUBLIC_URL` | Public deployed UI root used to construct the exact `/oauth2callback` URI |
 | `SUPPORT_DESK_OPERATOR_GROUP` | Cognito group authorized for operator use cases; defaults to `operators` |
 | `SUPPORT_DESK_ENABLE_INFERENCE` | Set exactly `1` to permit paid generation; unset or `0` disables it |
+| `SUPPORT_DESK_PHOENIX` | `off` by default, `host` for a host API, or `compose` for a Compose API; requires local authentication when enabled |
 | `SUPPORT_DESK_MODEL` | Explicit OpenAI Responses model ID; no default |
 | `OPENAI_API_KEY` | Provider credential, required when enabling inference |
 | `DATABASE_URL` | SQLAlchemy PostgreSQL URL for saved drafts; required for inference |
@@ -215,6 +220,47 @@ stack can load the ignored mode-`600` smoke settings explicitly with
 `docker compose --env-file .env.smoke up --build`. Each new submission can incur
 model charges under the limits described above.
 Successful drafts are saved automatically and can be reopened in **Saved drafts**.
+
+### Local Phoenix tracing
+
+**Optional, networked build:** start the same stack with the tracing profile.
+This command leaves paid inference disabled.
+
+```bash
+SUPPORT_DESK_PHOENIX=compose SUPPORT_DESK_ENABLE_INFERENCE=0 SUPPORT_DESK_MODEL= OPENAI_API_KEY= docker compose --env-file /dev/null --profile tracing up --build
+```
+
+The Compose API sends OTLP over HTTP to `phoenix:6006/v1/traces`.
+
+For an API running directly on the host, start just the Phoenix server. Docker
+downloads the pinned image if needed:
+
+```bash
+docker compose --env-file /dev/null --profile tracing up -d phoenix
+```
+
+In the API terminal, set `SUPPORT_DESK_PHOENIX=host` when running the
+[local API command](#run-the-local-api). The API sends traces to
+`http://127.0.0.1:6006/v1/traces`. The Phoenix container provides the collector
+and viewer.
+
+Open Phoenix at `http://127.0.0.1:6006` and select **support-desk** after the
+first question request. With inference disabled, a question records the API
+outcome only. The deterministic agent tests exercise the full trace with
+synthetic model responses.
+A real agent run requires the separately budgeted inference settings above.
+
+The trace records the question endpoint, the agent run, and the reference tool
+call with timings, HTTP status, and bounded failure categories. Question and
+draft text, tool arguments and results, operator and submission IDs, headers,
+and raw exceptions are excluded. Export runs in the background with a bounded
+queue. Collector downtime can drop spans while generation and saving continue.
+
+Phoenix's local UI and collector rely on loopback access from the host and the
+trusted Compose network. SQLite traces use the separate
+`support-desk-phoenix` named volume with seven-day retention. Phoenix external
+resources are disabled. Use `docker compose --env-file /dev/null --profile tracing down`
+to stop the stack and preserve both named volumes.
 
 ## Database management
 

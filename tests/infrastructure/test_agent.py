@@ -2,15 +2,30 @@
 
 import json
 from unittest.mock import AsyncMock, patch
+from uuid import uuid4
 
 import pytest
 from agents import ModelBehaviorError, UserError
+from httpx import ASGITransport, AsyncClient
 from openai import AsyncOpenAI
 from openai.types.responses import Response
+from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
+    ExportTraceServiceRequest,
+)
+from opentelemetry.proto.trace.v1.trace_pb2 import Status
+from requests import Response as CollectorResponse
 
+from support_desk.api import create_app
 from support_desk.domain import AnswerDraft, SourceId
-from support_desk.infrastructure import AgentsAnswerGenerator
+from support_desk.infrastructure import (
+    AgentsAnswerGenerator,
+    LocalOperatorAuthenticator,
+    QuestionTracingMiddleware,
+    create_phoenix_provider,
+    manage_tracing,
+)
 from support_desk.infrastructure.agent import MAX_OUTPUT_TOKENS
+from tests.fakes import build_answer_service
 
 
 @pytest.mark.parametrize("scenario", ["answered", "insufficient", "unread_source"])
@@ -176,6 +191,130 @@ async def test_rejects_draft_without_lookup(draft: AnswerDraft) -> None:
             pytest.raises(ValueError, match="lookup tool"),
         ):
             await AgentsAnswerGenerator(client, "synthetic-model").generate("Hi")
+
+
+@pytest.mark.parametrize("valid_tool_input", [True, False])
+@pytest.mark.asyncio
+async def test_exports_correlated_allowlisted_question_trace(
+    draft: AnswerDraft, valid_tool_input: bool, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Inspect the actual serialized OTLP batch for a real SDK tool call.
+
+    Args:
+        draft:
+            Valid authored draft fixture.
+        valid_tool_input:
+            Whether the lookup should succeed or reject model-supplied arguments.
+        monkeypatch:
+            Environment isolation fixture.
+    """
+
+    monkeypatch.setenv("OTEL_RESOURCE_ATTRIBUTES", "private=private-resource")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_HEADERS", "authorization=private-export")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "http://unused.invalid")
+    endpoint = "http://127.0.0.1:6006/v1/traces"
+    question = "synthetic-private-question"
+    token = "synthetic-private-operator-token"
+    submission_id = str(uuid4())
+    arguments = (
+        '{"source_ids":["BL-PLANS"]}'
+        if valid_tool_input
+        else '{"source_ids":["BL-PLANS","BL-PLANS"]}'
+    )
+    calls = _response(
+        [
+            {
+                "type": "function_call",
+                "id": "fc_1",
+                "call_id": "call_1",
+                "name": "lookup_references",
+                "arguments": arguments,
+                "status": "completed",
+            }
+        ]
+    )
+    collector_response = CollectorResponse()
+    collector_response.status_code = 200
+    with patch("requests.Session.send", return_value=collector_response) as send:
+        provider = create_phoenix_provider(endpoint)
+        tracer = provider.get_tracer("support_desk")
+        async with AsyncOpenAI(api_key="synthetic", max_retries=0) as client:
+            generator = AgentsAnswerGenerator(client, "synthetic-model", tracer)
+            app = create_app(
+                build_answer_service(generator),
+                authenticator=LocalOperatorAuthenticator("operators"),
+                managed_resources=(manage_tracing(provider),),
+            )
+            app.add_middleware(QuestionTracingMiddleware, tracer=tracer)
+            with patch.object(
+                client.responses,
+                "create",
+                AsyncMock(side_effect=[calls, _final(draft)]),
+            ):
+                async with (
+                    app.router.lifespan_context(app),
+                    AsyncClient(
+                        transport=ASGITransport(app=app), base_url="http://test"
+                    ) as api,
+                ):
+                    response = await api.post(
+                        "/questions?private=query",
+                        headers={"Authorization": f"Bearer {token}"},
+                        json={"question": question, "submission_id": submission_id},
+                    )
+
+    expected_status = 200 if valid_tool_input else 502
+    assert response.status_code == expected_status
+    send.assert_called_once()
+    request = send.call_args.args[0]
+    assert request.url == endpoint
+    assert request.headers.get("Authorization") is None
+    batch = ExportTraceServiceRequest.FromString(request.body)
+    (resource_spans,) = batch.resource_spans
+    assert {item.key for item in resource_spans.resource.attributes} == {
+        "service.name",
+        "openinference.project.name",
+    }
+    (scope_spans,) = resource_spans.scope_spans
+    spans = {span.name: span for span in scope_spans.spans}
+    assert set(spans) == {"POST /questions", "Generate answer", "lookup_references"}
+    root = spans["POST /questions"]
+    agent = spans["Generate answer"]
+    tool = spans["lookup_references"]
+    assert root.trace_id == agent.trace_id == tool.trace_id
+    assert not root.parent_span_id
+    assert root.span_id == agent.parent_span_id
+    assert agent.span_id == tool.parent_span_id
+    assert all(not span.events and not span.status.message for span in spans.values())
+    expected_attributes: dict[str, dict[str, str | int]] = {
+        root.name: {"http.response.status_code": expected_status},
+        agent.name: {} if valid_tool_input else {"error.type": "generation_failed"},
+        tool.name: {} if valid_tool_input else {"error.type": "lookup_failed"},
+    }
+    for span in spans.values():
+        attributes = {item.key: item.value for item in span.attributes}
+        assert attributes.pop("openinference.span.kind").string_value in {
+            "CHAIN",
+            "AGENT",
+            "TOOL",
+        }
+        assert set(attributes) == set(expected_attributes[span.name])
+        for key, value in expected_attributes[span.name].items():
+            field = "int_value" if isinstance(value, int) else "string_value"
+            assert getattr(attributes[key], field) == value
+        expected_code = (
+            Status.STATUS_CODE_UNSET if valid_tool_input else Status.STATUS_CODE_ERROR
+        )
+        assert span.status.code == expected_code
+    for private in (
+        question,
+        token,
+        draft.answer,
+        arguments,
+        submission_id,
+        "resp_synthetic",
+    ):
+        assert private.encode() not in request.body
 
 
 def _response(output: list[dict[str, object]]) -> Response:
