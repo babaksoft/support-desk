@@ -34,6 +34,7 @@ services:
       SUPPORT_DESK_ENABLE_INFERENCE: ${SUPPORT_DESK_ENABLE_INFERENCE:-0}
       SUPPORT_DESK_MODEL: ${SUPPORT_DESK_MODEL:-}
       SUPPORT_DESK_PHOENIX: ${SUPPORT_DESK_PHOENIX:-off}
+      SUPPORT_DESK_METRICS: ${SUPPORT_DESK_METRICS:-off}
     ports:
       - "127.0.0.1:8000:8000"
 
@@ -49,6 +50,35 @@ services:
       - "127.0.0.1:6006:6006"
     volumes:
       - support-desk-phoenix:/var/lib/phoenix
+
+  prometheus:
+    image: dhi.io/prometheus:3.11@sha256:e7e82ee5d73f7b5eaabc0e23e0160059dcfe01bfbd78609e4ca865a10cfa995a
+    pull_policy: missing
+    profiles: [metrics]
+    volumes:
+      - ./ops/metrics/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - support-desk-prometheus:/var/prometheus
+
+  grafana:
+    image: dhi.io/grafana:13-debian13-dev@sha256:86c21fcd3e3550416e78ac1ddcbdb52916e6d3c4fcbac30edb62fa15a7f7ba55
+    pull_policy: missing
+    profiles: [metrics]
+    environment:
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+      GF_ANALYTICS_CHECK_FOR_PLUGIN_UPDATES: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_BASIC_ENABLED: "false"
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_PLUGINS_PREINSTALL_AUTO_UPDATE: "false"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./ops/metrics/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./ops/metrics/grafana/dashboards:/etc/grafana/dashboards:ro
+      - support-desk-grafana:/var/lib/grafana
 
   ui:
     build: .
@@ -80,3 +110,5 @@ services:
 volumes:
   support-desk-postgres:
   support-desk-phoenix:
+  support-desk-prometheus:
+  support-desk-grafana:

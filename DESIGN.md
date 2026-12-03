@@ -186,6 +186,13 @@ Record model usage and estimated cost with the pricing/configuration basis; bill
 remains external ground truth. Local telemetry does not make cloud inference local.
 Cloud compute, storage, networking, evaluations, and inference need explicit budgets.
 
+Local Prometheus pulls aggregate request, latency, lookup failure, and model usage
+metrics over the trusted Compose network. Labels use declared routes, HTTP outcomes,
+fixed usage categories, and the supported pricing snapshot. Grafana reads Prometheus
+through Compose and exposes a loopback viewer. Metric history uses a dedicated local
+volume and a seven-day retention target. A scrape outage can leave gaps in the time
+series while the application continues serving requests and recording counters.
+
 ### Deployment and recovery
 
 Provide health/readiness checks, durable persistence, secret management, controlled

@@ -12,15 +12,16 @@ from openai import AsyncOpenAI
 from pydantic import BaseModel, ConfigDict, Field
 
 from support_desk.domain import SourceId
-from support_desk.infrastructure import AgentsAnswerGenerator, GenerationDiagnostics
+from support_desk.infrastructure import (
+    AgentsAnswerGenerator,
+    GenerationDiagnostics,
+    estimate_gpt_54_mini_cost,
+)
 
 MODEL_ID: Literal["gpt-5.4-mini-2026-03-17"] = "gpt-5.4-mini-2026-03-17"
 EXPERIMENT_ID: Literal["slice-1.1-model-smoke-v1-follow-up"] = (
     "slice-1.1-model-smoke-v1-follow-up"
 )
-INPUT_PRICE_PER_MILLION = Decimal("0.75")
-CACHED_INPUT_PRICE_PER_MILLION = Decimal("0.075")
-OUTPUT_PRICE_PER_MILLION = Decimal("4.50")
 EXPERIMENT_BUDGET_USD = Decimal("0.10")
 QUESTION_TIMEOUT_SECONDS = 45.0
 MAX_EXPERIMENT_MODEL_CALLS = 6
@@ -423,14 +424,11 @@ def _estimate_cost(diagnostics: GenerationDiagnostics) -> Decimal:
         Estimated cost in US dollars.
     """
 
-    uncached_input_tokens = max(
-        diagnostics.input_tokens - diagnostics.cached_input_tokens, 0
+    return estimate_gpt_54_mini_cost(
+        diagnostics.input_tokens,
+        diagnostics.cached_input_tokens,
+        diagnostics.output_tokens,
     )
-    return (
-        Decimal(uncached_input_tokens) * INPUT_PRICE_PER_MILLION
-        + Decimal(diagnostics.cached_input_tokens) * CACHED_INPUT_PRICE_PER_MILLION
-        + Decimal(diagnostics.output_tokens) * OUTPUT_PRICE_PER_MILLION
-    ) / Decimal(1_000_000)
 
 
 def _format_cost(cost: Decimal) -> str:

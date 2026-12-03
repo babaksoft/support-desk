@@ -29,7 +29,9 @@ from support_desk.infrastructure import (
     AgentsAnswerGenerator,
     CognitoAccessTokenAuthenticator,
     LocalOperatorAuthenticator,
+    OperationalMetrics,
     QuestionTracingMiddleware,
+    RequestMetricsMiddleware,
     create_phoenix_provider,
     manage_tracing,
 )
@@ -237,7 +239,7 @@ class DatabaseSettings(BaseModel):
 
 
 def build_app() -> FastAPI:
-    """Build an API with optional inference and local tracing.
+    """Build an API with optional inference and local telemetry.
 
     Returns:
         Configured API with independently enabled persistence and inference.
@@ -250,6 +252,9 @@ def build_app() -> FastAPI:
     inference = InferenceSettings.from_environment()
     endpoint = _local_phoenix_endpoint(authentication.mode)
     resources: list[AbstractAsyncContextManager[object]] = []
+    metrics = _local_metrics(authentication.mode)
+    if metrics is not None:
+        resources.append(metrics.serve("0.0.0.0"))
     service = None
     saved_interactions = None
 
@@ -271,7 +276,7 @@ def build_app() -> FastAPI:
         )
         resources.append(client)
         service = AnswerService(
-            AgentsAnswerGenerator(client, inference.model, tracer),
+            AgentsAnswerGenerator(client, inference.model, tracer, metrics),
             repository,
             inference.model,
         )
@@ -285,6 +290,8 @@ def build_app() -> FastAPI:
     )
     if tracer is not None:
         app.add_middleware(QuestionTracingMiddleware, tracer=tracer)
+    if metrics is not None:
+        app.add_middleware(RequestMetricsMiddleware, metrics=metrics)
     return app
 
 
@@ -315,6 +322,31 @@ def _local_phoenix_endpoint(auth_mode: str) -> str | None:
     if auth_mode != "local":
         raise ValueError("Local Phoenix tracing requires local authentication mode.")
     return endpoints[mode]
+
+
+def _local_metrics(auth_mode: str) -> OperationalMetrics | None:
+    """Enable a private scrape listener for local Compose.
+
+    Args:
+        auth_mode:
+            Authentication adapter selected for the API.
+
+    Returns:
+        Process-local metrics when explicitly enabled.
+
+    Raises:
+        ValueError:
+            The metrics mode is invalid or requires local authentication.
+    """
+
+    mode = os.environ.get("SUPPORT_DESK_METRICS", "off")
+    if mode == "off":
+        return None
+    if mode != "compose":
+        raise ValueError("SUPPORT_DESK_METRICS must be off or compose.")
+    if auth_mode != "local":
+        raise ValueError("Compose metrics require local authentication mode.")
+    return OperationalMetrics()
 
 
 def _build_authenticator(

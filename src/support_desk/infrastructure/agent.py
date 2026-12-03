@@ -1,6 +1,7 @@
 """Generate structured drafts through the OpenAI Agents SDK tool loop."""
 
-from dataclasses import dataclass
+import asyncio
+from dataclasses import dataclass, replace
 
 from agents import (
     Agent,
@@ -11,10 +12,12 @@ from agents import (
     Runner,
     function_tool,
 )
+from agents.tool_context import ToolContext
 from openai import AsyncOpenAI
 from opentelemetry.trace import NoOpTracer, Tracer
 
 from support_desk.domain import AnswerDraft, SourceId
+from support_desk.infrastructure.operational_metrics import OperationalMetrics
 from support_desk.infrastructure.references import MAX_LOOKUP_CALLS, ReferenceLookup
 from support_desk.infrastructure.telemetry import trace_operation
 
@@ -73,17 +76,20 @@ class GenerationDiagnostics:
 
 @dataclass(frozen=True)
 class _AnswerContext:
-    """Carry the bounded reference lookup and tracer for one attempt.
+    """Carry the bounded reference lookup, tracer and metrics for one attempt.
 
     Attributes:
         references:
             Reference lookup state for the current attempt.
         tracer:
             Application-owned tracer for tool execution.
+        metrics:
+            Optional process-local operational metrics.
     """
 
     references: ReferenceLookup
     tracer: Tracer
+    metrics: OperationalMetrics | None
 
 
 @function_tool(failure_error_function=None)
@@ -111,7 +117,11 @@ class AgentsAnswerGenerator:
     """Adapt the Agents SDK to the product-answer capability."""
 
     def __init__(
-        self, client: AsyncOpenAI, model: str, tracer: Tracer | None = None
+        self,
+        client: AsyncOpenAI,
+        model: str,
+        tracer: Tracer | None = None,
+        metrics: OperationalMetrics | None = None,
     ) -> None:
         """Set the explicitly configured provider client and model.
 
@@ -122,20 +132,27 @@ class AgentsAnswerGenerator:
                 Explicit Responses model identifier.
             tracer:
                 Optional application-owned tracer.
+            metrics:
+                Optional process-local operational metrics.
         """
 
         self._client = client
         self._model = model
         self._tracer = tracer if tracer is not None else NoOpTracer()
+        self._metrics = metrics
+        tool = lookup_references
+        if metrics is not None:
+            tool = replace(tool, on_invoke_tool=_instrumented_lookup)
         self._agent = Agent[_AnswerContext](
             name="Boardlight product assistant",
             instructions=INSTRUCTIONS,
             model=OpenAIResponsesModel(self._model, self._client),
-            tools=[lookup_references],
+            tools=[tool],
             output_type=AnswerDraft,
             model_settings=ModelSettings(
                 max_tokens=MAX_OUTPUT_TOKENS,
                 parallel_tool_calls=False,
+                preserve_raw_usage=metrics is not None,
                 store=False,
             ),
         )
@@ -155,7 +172,12 @@ class AgentsAnswerGenerator:
                 The output cites unread evidence or skips evidence lookup.
         """
 
-        diagnostics = await self.generate_with_diagnostics(question)
+        try:
+            diagnostics = await self.generate_with_diagnostics(question)
+        except (Exception, asyncio.CancelledError):
+            if self._metrics is not None:
+                self._metrics.record_model_run("unknown")
+            raise
 
         return diagnostics.draft
 
@@ -182,7 +204,7 @@ class AgentsAnswerGenerator:
             result = await Runner.run(
                 self._agent,
                 question,
-                context=_AnswerContext(lookup, self._tracer),
+                context=_AnswerContext(lookup, self._tracer, self._metrics),
                 max_turns=MAX_MODEL_TURNS,
                 run_config=RunConfig(
                     tracing_disabled=True, trace_include_sensitive_data=False
@@ -197,7 +219,7 @@ class AgentsAnswerGenerator:
                     "Draft must cite evidence returned by the lookup tool."
                 )
 
-            return GenerationDiagnostics(
+            diagnostics = GenerationDiagnostics(
                 draft=draft,
                 model_calls=sum(
                     response.usage.requests for response in result.raw_responses
@@ -224,3 +246,40 @@ class AgentsAnswerGenerator:
                 source_ids=tuple(sorted(returned_source_ids)),
                 lookup_calls=lookup.calls,
             )
+            if self._metrics is not None:
+                if result.raw_responses and all(
+                    response.raw_usage is not None for response in result.raw_responses
+                ):
+                    self._metrics.record_model_usage(
+                        self._model,
+                        diagnostics.model_calls,
+                        diagnostics.input_tokens,
+                        diagnostics.cached_input_tokens,
+                        diagnostics.output_tokens,
+                    )
+                else:
+                    self._metrics.record_model_run("unknown")
+            return diagnostics
+
+
+async def _instrumented_lookup(
+    tool_context: ToolContext[_AnswerContext], arguments: str
+) -> object:
+    """Count reference tool failures across SDK validation and execution.
+
+    Args:
+        tool_context:
+            Per-attempt SDK tool context.
+        arguments:
+            Raw arguments passed to the SDK tool invoker.
+
+    Returns:
+        SDK tool result.
+    """
+
+    try:
+        return await lookup_references.on_invoke_tool(tool_context, arguments)
+    except Exception:
+        if tool_context.context.metrics is not None:
+            tool_context.context.metrics.record_tool_failure()
+        raise

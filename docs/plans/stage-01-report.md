@@ -575,3 +575,40 @@ isort, Ruff, strict mypy, Compose configuration, and documentation checks passed
 Black reformatted three files before reaching the 30-second cap. Black verification
 remains incomplete. Cloud tracing and paid model verification are scheduled for
 Slice 1.10.
+
+## Slice 1.7: Add operational metrics and a dashboard
+
+The hypothesis was that aggregate metrics could show failure frequency and
+latency while keeping support content in the application. In local Compose,
+Prometheus 3.11.1 scraped the API's private listener and Grafana 13.0.1 loaded
+the nine provisioned panels. With inference disabled, saved history returned 200,
+generation returned 503, and `/metrics` on the application port returned 404.
+
+Three successful synthetic SDK runs and three rejected tool calls produced six
+observed model calls, three unknown runs, and three tool failures. Three
+idempotent replays and saved-draft reads added HTTP activity only. The dashboard's
+estimated USD 0.000639 matched the observed synthetic usage at the documented
+pricing basis. Automated tests checked route-template labels, omitted support
+content, and unknown usage after validation failure, cancellation, or a missing
+usage payload. Metrics show how often a failure occurs. Phoenix traces show
+which part of a particular run failed, and provider billing establishes the charge.
+
+Chromium rendered all nine panels against the synthetic request series. With
+Prometheus stopped, the API saved, replayed, and reopened another draft.
+A replacement Prometheus retained prior samples on the named volume and
+scraped the counter increment from the outage period.
+
+![Local operations dashboard with synthetic request and token metrics](assets/slice-1.7/operations-dashboard.png)
+
+After switching Compose to the cached hardened images, Prometheus 3.11.3
+retained the HTTP 200 and 503 samples across replacement. Grafana 13.2.0
+provisioned the nine panels and queried those samples using the pinned
+Prometheus data source plugin. Docker reused the existing images for these checks.
+The Compose configuration now pins those image digests, uses Grafana's default
+data source installation, and persists `/var/lib/grafana` in one named volume.
+
+All 98 deterministic and five disposable PostgreSQL integration tests passed.
+Black, isort, Ruff, strict mypy, package build, Compose, Prometheus configuration,
+and relative documentation links passed. Live verification is scheduled for
+Slice 1.10 after the [deferred usage fix](stage-01.md#slice-17-add-operational-metrics-and-a-dashboard)
+and cloud telemetry decisions.

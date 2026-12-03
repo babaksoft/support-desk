@@ -198,14 +198,26 @@ See the [local verification record](stage-01-report.md#slice-16-trace-the-agent-
 
 ## Slice 1.7: Add operational metrics and a dashboard
 
-Add Prometheus metrics and Grafana for requests, latency, errors, tool failures,
-and available model usage/estimated cost. Keep labels bounded; record the pricing
-basis and estimation limitations. Specify durable cloud telemetry storage separately
-from local Compose volumes.
+**Status: Local implementation and verification complete. Live verification is scheduled for Slice 1.10.**
+
+Add a local Compose profile with Prometheus and a provisioned Grafana dashboard
+for API requests, latency, errors, tool failures, observed model usage, and
+estimated cost. Scrape over the trusted Compose network. See the [local setup and
+pricing basis](../../README.md#local-operational-metrics).
+
+**Deferred until before live verification.** Capture provider-reported usage from
+completed model calls even when the agent later fails validation, errors, or times
+out. Verify that usage already returned is counted once, and keep an explicit
+unknown outcome for calls whose usage the provider never returns. Include a
+failed run and a timed-out run after an earlier response in the verification.
 
 Learning: distinguish traces, metrics, logs, and billing ground truth.
 Verification: inspect the dashboard under success/failure requests; verify bounded
-labels and collector-outage behavior. Deploy and demonstrate.
+labels and collector-outage behavior. Live deployment and demonstration are
+scheduled for Slice 1.10. Before live execution, agree on the private scrape path,
+Grafana viewer access, durable cloud storage, retention, and the budget and
+teardown window. Local Compose volumes have a separate lifecycle.
+See the [local verification record](stage-01-report.md#slice-17-add-operational-metrics-and-a-dashboard).
 
 ## Slice 1.8: Establish the evaluation baseline
 
@@ -236,6 +248,9 @@ restart, and telemetry outage. Confirm enforced limits and bounded retries. Fini
 cost, access, data-flow, recovery, rollback, and teardown guidance. Add a small
 operator-facing failure/retry improvement if testing exposes one. Reuse passing
 checks unless changes justify rerunning them.
+
+Resolve the [deferred model-usage issue](#slice-17-add-operational-metrics-and-a-dashboard)
+before live verification.
 
 Verification: live ask/save/reopen journey; persisted data survives restart; a real
 trace and dashboard; evaluation evidence; deployment smoke and rollback demonstration.

@@ -23,6 +23,7 @@ and evidence in Streamlit. The cloud deployment is currently torn down.
 - Application-enforced operator authorization with local and Cognito adapters.
 - Durable PostgreSQL interactions, generation provenance, idempotent submissions,
   explicit retry linkage, and safe failure categories.
+- Optional local Prometheus metrics and a provisioned Grafana operations dashboard.
 - Packaged Boardlight v1 evidence, also included in the wheel and container.
 
 ## Product scope
@@ -65,7 +66,8 @@ Streamlit and HTTPX implement the operator client. FastAPI, Starlette, Pydantic,
 PyJWT, Uvicorn, OpenAI Agents SDK, and the OpenAI client implement the current API.
 PostgreSQL, SQLAlchemy's async API, psycopg, and Alembic implement persistence.
 Starlette supplies ASGI types and response primitives for the bounded request
-middleware. Python 3.12 and uv manage the package and locked dependencies. Black
+middleware. Prometheus and Grafana collect and display local operational metrics.
+Python 3.12 and uv manage the package and locked dependencies. Black
 and isort format code; Ruff checks lint, annotations, and Google-style docstrings;
 mypy checks types in strict mode; pytest, pytest-asyncio, and Streamlit AppTest run
 deterministic tests. GitHub Actions configures independent checks for pull requests
@@ -126,6 +128,7 @@ explicitly enabled.
 | `SUPPORT_DESK_OPERATOR_GROUP` | Cognito group authorized for operator use cases; defaults to `operators` |
 | `SUPPORT_DESK_ENABLE_INFERENCE` | Set exactly `1` to permit paid generation; unset or `0` disables it |
 | `SUPPORT_DESK_PHOENIX` | `off` by default, `host` for a host API, or `compose` for a Compose API; requires local authentication when enabled |
+| `SUPPORT_DESK_METRICS` | `off` by default or `compose` to enable the unpublished scrape listener with local authentication |
 | `SUPPORT_DESK_MODEL` | Explicit OpenAI Responses model ID; no default |
 | `OPENAI_API_KEY` | Provider credential, required when enabling inference |
 | `DATABASE_URL` | SQLAlchemy PostgreSQL URL for saved drafts; required for inference |
@@ -261,6 +264,55 @@ trusted Compose network. SQLite traces use the separate
 `support-desk-phoenix` named volume with seven-day retention. Phoenix external
 resources are disabled. Use `docker compose --env-file /dev/null --profile tracing down`
 to stop the stack and preserve both named volumes.
+
+### Local operational metrics
+
+**Optional, networked build:** start the Compose stack with the metrics profile.
+This command explicitly disables paid inference. Compose reuses the cached
+Prometheus and Grafana hardened images when their pinned digests are present.
+Grafana 13.2 supplies the Prometheus data source through its default plugin
+installation. A fresh data volume can require a download from Grafana's catalog.
+[Grafana Prometheus data source](https://grafana.com/docs/grafana/latest/datasources/prometheus/#plugin-updates)
+
+```bash
+SUPPORT_DESK_METRICS=compose SUPPORT_DESK_ENABLE_INFERENCE=0 SUPPORT_DESK_MODEL= OPENAI_API_KEY= docker compose --env-file /dev/null --profile metrics up --build
+```
+
+Open [Support Desk Operations](http://127.0.0.1:3000/d/support-desk-operations) in
+Grafana. It uses anonymous viewer access on loopback. Prometheus scrapes the API
+on the trusted Compose network every five seconds. The scrape listener and
+Prometheus have no published host ports. If the stack was already running,
+Compose recreates the API with the metrics setting.
+
+```bash
+curl -sS http://127.0.0.1:8000/interactions
+curl -sS http://127.0.0.1:8000/questions -H 'Content-Type: application/json' -d '{"question":"How many boards can a Free workspace have?"}'
+```
+
+With inference disabled, saved history returns HTTP 200 and generation returns
+503. Allow two scrapes and repeat requests to see the latency panel. Counters
+are per API process and reset on process replacement. Health probes are collected
+and excluded from the dashboard's request panels. Metrics include route templates
+and fixed outcomes. They exclude support content, raw paths, identifiers, headers,
+and raw exceptions. Requests rejected before the app server dispatches to FastAPI
+are outside these measurements.
+
+The model panels count usage from validated runs that have usage for every
+provider response. Failed, timed-out, and incomplete runs increment the unknown
+counter. Saved draft reads and idempotent replays add no model usage. The cost
+panel estimates observed token charges for `gpt-5.4-mini-2026-03-17` at the
+published GPT-5.4 mini model-page rates used on 2026-12-03. Rates per million
+tokens in USD are 0.75 uncached input, 0.075 cached input, and 4.50 output,
+including reasoning tokens. Other configured models can report tokens and calls,
+with no cost series. Use the provider's actual billing records for spending.
+[OpenAI model pricing basis](https://developers.openai.com/api/docs/models/gpt-5.4-mini)
+
+Prometheus stores history in the separate `support-desk-prometheus` named volume
+with a seven-day retention target and a 256 MiB block retention limit, whichever
+triggers first. Grafana stores its SQLite database and installed data source files
+in the `support-desk-grafana` named volume. A scrape outage can leave gaps even
+when the API keeps serving and recording counters. Stop the stack with
+`docker compose --env-file /dev/null --profile metrics down` to preserve both volumes.
 
 ## Database management
 

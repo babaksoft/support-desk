@@ -1,5 +1,6 @@
 """Exercise the real SDK loop using synthetic provider responses."""
 
+import asyncio
 import json
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
@@ -13,6 +14,7 @@ from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (
     ExportTraceServiceRequest,
 )
 from opentelemetry.proto.trace.v1.trace_pb2 import Status
+from prometheus_client import generate_latest
 from requests import Response as CollectorResponse
 
 from support_desk.api import create_app
@@ -20,15 +22,21 @@ from support_desk.domain import AnswerDraft, SourceId
 from support_desk.infrastructure import (
     AgentsAnswerGenerator,
     LocalOperatorAuthenticator,
+    OperationalMetrics,
     QuestionTracingMiddleware,
+    RequestMetricsMiddleware,
     create_phoenix_provider,
     manage_tracing,
 )
 from support_desk.infrastructure.agent import MAX_OUTPUT_TOKENS
+from support_desk.infrastructure.model_pricing import GPT_54_MINI_SNAPSHOT
 from tests.fakes import build_answer_service
 
 
-@pytest.mark.parametrize("scenario", ["answered", "insufficient", "unread_source"])
+@pytest.mark.parametrize(
+    "scenario",
+    ["answered", "insufficient", "unread_source", "missing_usage", "cancelled"],
+)
 @pytest.mark.asyncio
 async def test_sdk_executes_tool_and_validates_draft(
     draft: AnswerDraft, scenario: str
@@ -39,7 +47,7 @@ async def test_sdk_executes_tool_and_validates_draft(
         draft:
             Valid authored draft fixture.
         scenario:
-            Answer, evidence gap, or unread citation to exercise.
+            Answer or failure condition to exercise.
     """
 
     calls = _response(
@@ -69,13 +77,24 @@ async def test_sdk_executes_tool_and_validates_draft(
             }
         )
     final = _final(draft)
+    metrics = OperationalMetrics()
+    second_response: Response | BaseException = final
+    if scenario == "missing_usage":
+        final.usage = None
+    if scenario == "cancelled":
+        second_response = asyncio.CancelledError()
 
     async with AsyncOpenAI(api_key="synthetic", max_retries=0) as client:
-        mocked = AsyncMock(side_effect=[calls, final])
+        mocked = AsyncMock(side_effect=[calls, second_response])
         with patch.object(client.responses, "create", mocked):
-            generator = AgentsAnswerGenerator(client, "synthetic-model")
+            generator = AgentsAnswerGenerator(
+                client, "synthetic-model", metrics=metrics
+            )
             if scenario == "unread_source":
                 with pytest.raises(ValueError, match="lookup tool"):
+                    await generator.generate("How many boards?")
+            elif scenario == "cancelled":
+                with pytest.raises(asyncio.CancelledError):
                     await generator.generate("How many boards?")
             else:
                 assert await generator.generate("How many boards?") == draft
@@ -90,6 +109,20 @@ async def test_sdk_executes_tool_and_validates_draft(
             assert call.kwargs["max_output_tokens"] == MAX_OUTPUT_TOKENS
             assert call.kwargs["store"] is False
             assert call.kwargs["parallel_tool_calls"] is False
+
+    has_usage = scenario in ("answered", "insufficient")
+    assert metrics.registry.get_sample_value(
+        "support_desk_model_runs_total", {"usage": "unknown"}
+    ) == int(not has_usage)
+    assert metrics.registry.get_sample_value(
+        "support_desk_observed_model_calls_total"
+    ) == (2 if has_usage else 0)
+    assert (
+        metrics.registry.get_sample_value(
+            "support_desk_estimated_model_cost_usd_total", {"model": "synthetic-model"}
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -150,6 +183,7 @@ async def test_invalid_tool_arguments_stop_generation(arguments: str) -> None:
             Synthetic invalid function arguments.
     """
 
+    metrics = OperationalMetrics()
     async with AsyncOpenAI(api_key="synthetic", max_retries=0) as client:
         mocked = AsyncMock(
             return_value=_response(
@@ -169,9 +203,20 @@ async def test_invalid_tool_arguments_stop_generation(arguments: str) -> None:
             patch.object(client.responses, "create", mocked),
             pytest.raises((ModelBehaviorError, UserError)),
         ):
-            await AgentsAnswerGenerator(client, "synthetic-model").generate("Hi")
+            generator = AgentsAnswerGenerator(
+                client, "synthetic-model", metrics=metrics
+            )
+            await generator.generate("Hi")
 
         assert mocked.await_count == 1
+
+    assert metrics.registry.get_sample_value("support_desk_tool_failures_total") == 1
+    assert (
+        metrics.registry.get_sample_value(
+            "support_desk_model_runs_total", {"usage": "unknown"}
+        )
+        == 1
+    )
 
 
 @pytest.mark.asyncio
@@ -233,19 +278,23 @@ async def test_exports_correlated_allowlisted_question_trace(
             }
         ]
     )
+    metrics = OperationalMetrics()
     collector_response = CollectorResponse()
     collector_response.status_code = 200
     with patch("requests.Session.send", return_value=collector_response) as send:
         provider = create_phoenix_provider(endpoint)
         tracer = provider.get_tracer("support_desk")
         async with AsyncOpenAI(api_key="synthetic", max_retries=0) as client:
-            generator = AgentsAnswerGenerator(client, "synthetic-model", tracer)
+            generator = AgentsAnswerGenerator(
+                client, GPT_54_MINI_SNAPSHOT, tracer, metrics
+            )
             app = create_app(
                 build_answer_service(generator),
                 authenticator=LocalOperatorAuthenticator("operators"),
                 managed_resources=(manage_tracing(provider),),
             )
             app.add_middleware(QuestionTracingMiddleware, tracer=tracer)
+            app.add_middleware(RequestMetricsMiddleware, metrics=metrics)
             with patch.object(
                 client.responses,
                 "create",
@@ -257,14 +306,29 @@ async def test_exports_correlated_allowlisted_question_trace(
                         transport=ASGITransport(app=app), base_url="http://test"
                     ) as api,
                 ):
+                    submission = {"question": question, "submission_id": submission_id}
                     response = await api.post(
                         "/questions?private=query",
                         headers={"Authorization": f"Bearer {token}"},
-                        json={"question": question, "submission_id": submission_id},
+                        json=submission,
                     )
 
     expected_status = 200 if valid_tool_input else 502
     assert response.status_code == expected_status
+    assert (
+        metrics.registry.get_sample_value(
+            "support_desk_http_requests_total",
+            {"route": "/questions", "status": str(expected_status)},
+        )
+        == 1
+    )
+    assert metrics.registry.get_sample_value(
+        "support_desk_observed_model_calls_total"
+    ) == (2 if valid_tool_input else 0)
+    assert metrics.registry.get_sample_value(
+        "support_desk_estimated_model_cost_usd_total", {"model": GPT_54_MINI_SNAPSHOT}
+    ) == (pytest.approx(0.000213) if valid_tool_input else None)
+
     send.assert_called_once()
     request = send.call_args.args[0]
     assert request.url == endpoint
@@ -315,6 +379,7 @@ async def test_exports_correlated_allowlisted_question_trace(
         "resp_synthetic",
     ):
         assert private.encode() not in request.body
+        assert private.encode() not in generate_latest(metrics.registry)
 
 
 def _response(output: list[dict[str, object]]) -> Response:
