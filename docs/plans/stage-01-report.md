@@ -640,3 +640,17 @@ disabled applied migration `20261116_01`. API liveness and Streamlit health
 returned HTTP 200. With inference disabled, API readiness and question submission
 returned HTTP 503 with `generation_unavailable`. The disposable resources were
 removed after verification.
+
+Pre-smoke refactor step 2 (2026-12-04): Compose built the shared API image once
+through the migration service. FastAPI and Alembic used the same image ID, and
+the dedicated Streamlit image supplied its own command and health check. Both
+images ran as UID 10001 and installed the same locked Python dependencies.
+Both optional profiles resolved. Standalone migration and full-stack startup
+each applied migration `20261116_01` in a disposable project. The full stack
+passed the API and UI health checks and returned HTTP 503 for question submission
+with inference disabled.
+
+The AWS workflow now builds the API Dockerfile for the single ECS release image.
+A local `linux/amd64` build verified the Uvicorn and Alembic entry points, the
+migration files, and the RDS CA bundle. The Cognito UI launcher reached Streamlit
+health with synthetic settings and networking disabled.

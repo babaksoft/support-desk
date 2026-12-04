@@ -208,7 +208,8 @@ jobs:
           if [[ ! "$image_digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
             registry="$TF_VAR_target_account_id.dkr.ecr.$AWS_REGION.amazonaws.com"
             image_uri="$registry/$ECR_REPOSITORY:$image_tag"
-            docker build --pull --platform linux/amd64 --tag "$image_uri" .
+            docker build --pull --platform linux/amd64 \
+              --file ops/docker/api.Dockerfile --tag "$image_uri" .
             docker push "$image_uri"
             image_digest=$(aws ecr describe-images \
               --repository-name "$ECR_REPOSITORY" \

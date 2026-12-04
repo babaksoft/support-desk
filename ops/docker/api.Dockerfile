@@ -1,5 +1,6 @@
 FROM python:3.12-slim
 
+# ECS uses this image for the API, Alembic, and the Cognito UI launcher.
 COPY --from=ghcr.io/astral-sh/uv:0.12.7 /uv /usr/local/bin/uv
 
 WORKDIR /app
