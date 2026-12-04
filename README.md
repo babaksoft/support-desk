@@ -374,7 +374,7 @@ Run each check independently from the repository root:
 timeout 30s uv run black --check src tests
 uv run isort --check-only src tests
 uv run ruff check src tests
-uv run mypy src tests
+uv run --group eval mypy src tests
 uv run pytest -v
 ```
 
@@ -382,6 +382,10 @@ uv run pytest -v
 continue the other checks, and do not retry it. CI runs checks as separate jobs
 with fail-fast disabled. Build the source distribution and wheel with `uv build`;
 generated files go into the ignored `dist/` directory.
+
+The mypy check installs the optional `eval` group to check the RAGAS adapter's
+types. For editor hover and completion, run `uv sync --locked --group eval` and
+select that project's Python interpreter.
 
 Replay the versioned Boardlight evaluation fixtures locally with
 `uv run --locked python -m support_desk.composition.evaluate`. The output includes

@@ -10,7 +10,7 @@ from importlib.metadata import version
 from importlib.resources import files
 from importlib.util import find_spec
 from time import monotonic
-from typing import Literal
+from typing import TYPE_CHECKING, Literal
 
 from httpx2 import AsyncClient, Timeout
 from openai import AsyncOpenAI
@@ -31,8 +31,10 @@ from support_desk.infrastructure.evaluation import (
     JUDGE_CALLS_PER_ANSWER,
     JUDGE_OUTPUT_TOKENS,
     EvaluationBudget,
-    FaithfulnessJudge,
 )
+
+if TYPE_CHECKING:
+    from support_desk.infrastructure.ragas_judge import FaithfulnessJudge
 
 DATASET = "boardlight-baseline-v1"
 CASE_TIMEOUT = 45
@@ -198,6 +200,9 @@ async def _run_paid(cases: tuple[EvaluationCase, ...], limit: Decimal) -> bool:
         Whether all cases completed without provider or judge errors.
     """
 
+    os.environ["RAGAS_DO_NOT_TRACK"] = "true"
+    from support_desk.infrastructure.ragas_judge import FaithfulnessJudge
+
     budget = EvaluationBudget(
         limit, len(cases) * (MAX_MODEL_TURNS + JUDGE_CALLS_PER_ANSWER)
     )
@@ -241,7 +246,7 @@ async def _run_paid(cases: tuple[EvaluationCase, ...], limit: Decimal) -> bool:
 
 
 async def _evaluate_paid_case(
-    case: EvaluationCase, generator: AgentsAnswerGenerator, judge: FaithfulnessJudge
+    case: EvaluationCase, generator: AgentsAnswerGenerator, judge: "FaithfulnessJudge"
 ) -> JsonRecord:
     """Record structural checks and judge answered drafts.
 

@@ -12,10 +12,10 @@ echo "Running Ruff..."
 uv run ruff check src tests
 
 echo "Running mypy..."
-uv run mypy src tests
+uv run --group eval mypy src tests
 
 echo "Running tests..."
 uv run pytest -v
 
 echo
-echo "All tools and tests are passing."
+echo "All tools and tests are green."
