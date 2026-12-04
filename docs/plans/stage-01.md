@@ -221,7 +221,7 @@ See the [local verification record](stage-01-report.md#slice-17-add-operational-
 
 ## Slice 1.8: Establish the evaluation baseline
 
-**Status: Local evaluation implemented. Paid baseline pending an agreed budget.**
+**Status: Complete. Two full paid baseline runs and rubric review recorded.**
 
 Expand the versioned examples to cover answerable, unanswerable, ambiguous, and
 adversarial questions. Add deterministic reference/schema/tool checks, a human
@@ -234,7 +234,8 @@ Verification: repeatable baseline results and one demonstrated grounding failure
 or judge/human disagreement. Default CI makes no real model calls.
 
 Use the [evaluation runbook and human rubric](../learning/slice-1.8.md).
-Measure the baseline before the Slice 1.9 prompt comparison.
+Use the [recorded baseline](../learning/slice-1.8.md#paid-baseline-on-2026-12-04)
+for the Slice 1.9 prompt comparison.
 
 ## Slice 1.9: Compare and improve one prompt
 
