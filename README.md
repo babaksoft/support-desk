@@ -67,6 +67,7 @@ PyJWT, Uvicorn, OpenAI Agents SDK, and the OpenAI client implement the current A
 PostgreSQL, SQLAlchemy's async API, psycopg, and Alembic implement persistence.
 Starlette supplies ASGI types and response primitives for the bounded request
 middleware. Prometheus and Grafana collect and display local operational metrics.
+Pydantic Settings loads API and UI configuration.
 Python 3.12 and uv manage the package and locked dependencies. Black
 and isort format code; Ruff checks lint, annotations, and Google-style docstrings;
 mypy checks types in strict mode; pytest, pytest-asyncio, and Streamlit AppTest run
@@ -116,6 +117,12 @@ explicitly enabled.
 
 ## Configuration
 
+The local API and Streamlit commands load an optional `.env` from the working
+directory. Run them from the repository root and use [the example](.env.example)
+as a template for local settings. Exported variables take precedence, including
+explicitly empty values. An unset, empty, or `0` inference flag disables
+generation. The example uses `0` and contains no credentials.
+
 | Environment variable | Behavior |
 | --- | --- |
 | `SUPPORT_DESK_AUTH_MODE` | `local` for loopback development or `cognito` for deployed token verification; defaults to `local` |
@@ -126,7 +133,7 @@ explicitly enabled.
 | `SUPPORT_DESK_SESSION_COOKIE_SECRET` | Streamlit identity-cookie signing secret supplied from Secrets Manager |
 | `SUPPORT_DESK_PUBLIC_URL` | Public deployed UI root used to construct the exact `/oauth2callback` URI |
 | `SUPPORT_DESK_OPERATOR_GROUP` | Cognito group authorized for operator use cases; defaults to `operators` |
-| `SUPPORT_DESK_ENABLE_INFERENCE` | Set exactly `1` to permit paid generation; unset or `0` disables it |
+| `SUPPORT_DESK_ENABLE_INFERENCE` | Set exactly `1` to permit paid generation |
 | `SUPPORT_DESK_PHOENIX` | `off` by default, `host` for a host API, or `compose` for a Compose API; requires local authentication when enabled |
 | `SUPPORT_DESK_METRICS` | `off` by default or `compose` to enable the unpublished scrape listener with local authentication |
 | `SUPPORT_DESK_MODEL` | Explicit OpenAI Responses model ID; no default |
@@ -177,9 +184,8 @@ questions and selected Boardlight evidence to OpenAI. It uses the pinned
 permits at most six model calls and 6,144 output tokens, and has no automatic
 retries. The completed follow-up experiment budget was USD 0.10.
 
-Create the ignored, mode-`600` `.env.smoke` file outside Codex output with the three
-configuration variables above. Do not add automatic dotenv loading to application
-startup. Run the fixed experiment explicitly:
+Create the ignored, mode-`600` `.env.smoke` file outside Codex output with the
+three provider settings above. Load it explicitly when running the fixed experiment:
 
 ```bash
 uv run --env-file .env.smoke python -m support_desk.composition.model_smoke
@@ -218,6 +224,8 @@ non-root API on `127.0.0.1:8000`, waits for its liveness check, and then starts
 Streamlit on `127.0.0.1:8501`. The database is not exposed to the host. Its named
 volume persists across normal restarts. This command explicitly disables inference
 and ignores local dotenv files. Previously saved drafts can still be reopened.
+Compose resolves its settings through interpolation and passes each service its
+configured environment variables.
 Stop the services with:
 
 ```bash
@@ -342,6 +350,9 @@ reviewed schema history:
 ```bash
 uv run alembic upgrade head
 ```
+
+If `DATABASE_URL` is set in the repository-root `.env`, load it explicitly with
+`uv run --env-file .env alembic upgrade head`.
 
 The application does not create tables at startup. Alembic migration `20261116_01`
 creates interactions, generation attempts, and normalized evidence references.

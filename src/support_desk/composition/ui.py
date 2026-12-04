@@ -1,15 +1,15 @@
 """Configure the Streamlit process from explicit API settings."""
 
-import os
 from typing import Literal
 
 import streamlit as st
-from pydantic import BaseModel, ConfigDict, Field, HttpUrl
+from pydantic import Field, HttpUrl
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from support_desk.ui import HttpQuestionClient, render_app
 
 
-class UiSettings(BaseModel):
+class UiSettings(BaseSettings):
     """Configure the operator interface.
 
     Attributes:
@@ -19,37 +19,32 @@ class UiSettings(BaseModel):
             Operator authentication mode used by the interface.
     """
 
-    model_config = ConfigDict(frozen=True, extra="forbid")
-
-    api_url: HttpUrl = Field(description="Root URL of the Support Desk API.")
-    authentication_mode: Literal["local", "cognito"] = Field(
-        description="Operator authentication mode used by the interface."
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_ignore_empty=False,
+        case_sensitive=True,
+        extra="ignore",
+        frozen=True,
+        hide_input_in_errors=True,
     )
 
-    @classmethod
-    def from_environment(cls) -> "UiSettings":
-        """Read and validate UI settings from the environment.
-
-        Returns:
-            Validated operator-interface settings.
-        """
-
-        return cls.model_validate(
-            {
-                "api_url": os.environ.get(
-                    "SUPPORT_DESK_API_URL", "http://127.0.0.1:8000"
-                ),
-                "authentication_mode": os.environ.get(
-                    "SUPPORT_DESK_UI_AUTH_MODE", "local"
-                ),
-            }
-        )
+    api_url: HttpUrl = Field(
+        default=HttpUrl("http://127.0.0.1:8000"),
+        validation_alias="SUPPORT_DESK_API_URL",
+        description="Root URL of the Support Desk API.",
+    )
+    authentication_mode: Literal["local", "cognito"] = Field(
+        default="local",
+        validation_alias="SUPPORT_DESK_UI_AUTH_MODE",
+        description="Operator authentication mode used by the interface.",
+    )
 
 
 def main() -> None:
     """Render the configured Streamlit operator interface."""
 
-    settings = UiSettings.from_environment()
+    settings = UiSettings()
     if settings.authentication_mode == "local":
         render_app(HttpQuestionClient(str(settings.api_url)))
         return

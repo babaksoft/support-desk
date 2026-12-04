@@ -48,6 +48,7 @@ def test_http_labels_use_route_templates_and_fixed_fallback() -> None:
     assert b"private" not in generate_latest(registry)
 
 
+@pytest.mark.usefixtures("settings_directory")
 def test_refuses_local_metrics_for_cognito(monkeypatch: pytest.MonkeyPatch) -> None:
     """Require local authentication before enabling the Compose scrape listener.
 

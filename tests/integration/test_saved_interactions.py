@@ -1,5 +1,6 @@
 """Verify saving and reopening through the API on disposable PostgreSQL."""
 
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
@@ -35,7 +36,10 @@ pytestmark = pytest.mark.integration
 
 @pytest.mark.asyncio
 async def test_reopens_one_saved_draft_after_api_replacement(
-    migrated_database: str, draft: AnswerDraft, monkeypatch: pytest.MonkeyPatch
+    migrated_database: str,
+    draft: AnswerDraft,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
 ) -> None:
     """Verify durable reopening and owner isolation during a collector outage.
 
@@ -46,6 +50,8 @@ async def test_reopens_one_saved_draft_after_api_replacement(
             Valid deterministic guidance and evidence.
         monkeypatch:
             Environment isolation fixture.
+        tmp_path:
+            Isolated API working directory after migration.
     """
 
     provider_failure = "synthetic-private-provider-diagnostic"
@@ -115,6 +121,7 @@ async def test_reopens_one_saved_draft_after_api_replacement(
     finally:
         await save_engine.dispose()
 
+    monkeypatch.chdir(tmp_path)
     monkeypatch.setenv("SUPPORT_DESK_ENABLE_INFERENCE", "0")
     monkeypatch.setenv("SUPPORT_DESK_AUTH_MODE", "local")
     monkeypatch.setenv("SUPPORT_DESK_PHOENIX", "off")

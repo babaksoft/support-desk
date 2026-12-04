@@ -1,40 +1,19 @@
 """Verify API composition from environment settings."""
 
+from pathlib import Path
 from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 from pytest import MonkeyPatch
 
-from support_desk.composition.api import (
-    AuthenticationSettings,
-    DatabaseSettings,
-    InferenceSettings,
-    build_app,
-)
+from support_desk.composition.api import ApiSettings, build_app
+
+pytestmark = pytest.mark.usefixtures("settings_directory")
 
 
-def test_builds_disabled_api_without_provider_settings(
-    monkeypatch: MonkeyPatch,
-) -> None:
-    """Build the default live but unready API without provider access.
-
-    Args:
-        monkeypatch:
-            Environment isolation fixture.
-    """
-
-    for name in (
-        "SUPPORT_DESK_ENABLE_INFERENCE",
-        "SUPPORT_DESK_MODEL",
-        "OPENAI_API_KEY",
-        "SUPPORT_DESK_AUTH_MODE",
-        "SUPPORT_DESK_COGNITO_ISSUER",
-        "SUPPORT_DESK_COGNITO_CLIENT_ID",
-        "SUPPORT_DESK_OPERATOR_GROUP",
-        "SUPPORT_DESK_PHOENIX",
-    ):
-        monkeypatch.delenv(name, raising=False)
+def test_builds_disabled_api_without_provider_settings() -> None:
+    """Build the default live but unready API without provider access."""
 
     with (
         patch(
@@ -63,7 +42,7 @@ def test_rejects_invalid_inference_flag(
 
     monkeypatch.setenv("SUPPORT_DESK_ENABLE_INFERENCE", enable_value)
     with pytest.raises(ValueError, match="must be 0 or 1"):
-        InferenceSettings.from_environment()
+        ApiSettings()
 
 
 @pytest.mark.parametrize(
@@ -88,29 +67,34 @@ def test_rejects_incomplete_enabled_inference(
     monkeypatch.setenv("SUPPORT_DESK_MODEL", model)
     monkeypatch.setenv("OPENAI_API_KEY", api_key)
     with pytest.raises(ValueError, match="requires a model and API key"):
-        InferenceSettings.from_environment()
+        ApiSettings()
 
 
-def test_builds_enabled_api_without_contacting_provider(
-    monkeypatch: MonkeyPatch,
+def test_loads_enabled_api_from_dotenv(
+    settings_directory: Path, monkeypatch: MonkeyPatch
 ) -> None:
-    """Build a ready API while keeping the provider credential out of repr.
+    """Load dotenv settings for the API factory and prefer exported values.
 
     Args:
+        settings_directory:
+            Working directory for the synthetic dotenv file.
         monkeypatch:
             Environment isolation fixture.
     """
 
-    monkeypatch.setenv("SUPPORT_DESK_ENABLE_INFERENCE", "1")
-    monkeypatch.setenv("SUPPORT_DESK_MODEL", "synthetic-model")
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
-    monkeypatch.setenv(
-        "DATABASE_URL", "postgresql+psycopg://synthetic:synthetic@localhost/test"
+    (settings_directory / ".env").write_text(
+        "SUPPORT_DESK_ENABLE_INFERENCE=1\n"
+        "SUPPORT_DESK_MODEL=file-model\n"
+        "OPENAI_API_KEY=synthetic-key\n"
+        "DATABASE_URL=postgresql+psycopg://synthetic:synthetic@localhost/test\n"
+        "SUPPORT_DESK_API_URL=http://api:8000\n",
+        encoding="utf-8",
     )
+    monkeypatch.setenv("SUPPORT_DESK_MODEL", "shell-model")
 
-    settings = InferenceSettings.from_environment()
-    assert settings.enabled is True
-    assert settings.model == "synthetic-model"
+    settings = ApiSettings()
+    assert settings.inference_enabled is True
+    assert settings.model == "shell-model"
     assert "synthetic-key" not in repr(settings)
     with TestClient(build_app()) as client:
         assert client.get("/health/ready").status_code == 200
@@ -126,32 +110,19 @@ def test_requires_database_when_inference_is_enabled(
             Environment isolation fixture.
     """
 
-    monkeypatch.delenv("DATABASE_URL", raising=False)
+    monkeypatch.setenv("SUPPORT_DESK_ENABLE_INFERENCE", "1")
+    monkeypatch.setenv("SUPPORT_DESK_MODEL", "synthetic-model")
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-key")
     with pytest.raises(ValueError, match="DATABASE_URL is required"):
-        DatabaseSettings.from_environment()
+        build_app()
 
 
-def test_defaults_to_explicit_local_authentication(
-    monkeypatch: MonkeyPatch,
-) -> None:
-    """Use the local-only operator adapter when no cloud settings exist.
+def test_defaults_to_explicit_local_authentication() -> None:
+    """Use the local-only operator adapter when no cloud settings exist."""
 
-    Args:
-        monkeypatch:
-            Environment isolation fixture.
-    """
+    settings = ApiSettings()
 
-    for name in (
-        "SUPPORT_DESK_AUTH_MODE",
-        "SUPPORT_DESK_COGNITO_ISSUER",
-        "SUPPORT_DESK_COGNITO_CLIENT_ID",
-        "SUPPORT_DESK_OPERATOR_GROUP",
-    ):
-        monkeypatch.delenv(name, raising=False)
-
-    settings = AuthenticationSettings.from_environment()
-
-    assert settings.mode == "local"
+    assert settings.authentication_mode == "local"
     assert settings.issuer is None
     assert settings.operator_group == "operators"
 
@@ -184,7 +155,7 @@ def test_rejects_incomplete_cognito_authentication(
     monkeypatch.setenv("SUPPORT_DESK_COGNITO_CLIENT_ID", client_id)
 
     with pytest.raises(ValueError, match="requires issuer and client ID"):
-        AuthenticationSettings.from_environment()
+        ApiSettings()
 
 
 def test_rejects_non_https_cognito_issuer(monkeypatch: MonkeyPatch) -> None:
@@ -203,4 +174,43 @@ def test_rejects_non_https_cognito_issuer(monkeypatch: MonkeyPatch) -> None:
     monkeypatch.setenv("SUPPORT_DESK_COGNITO_CLIENT_ID", "synthetic-client")
 
     with pytest.raises(ValueError, match="must use HTTPS"):
-        AuthenticationSettings.from_environment()
+        ApiSettings()
+
+
+def test_empty_shell_settings_override_dotenv(
+    settings_directory: Path, monkeypatch: MonkeyPatch
+) -> None:
+    """Disable inference and persistence with intentional empty exports.
+
+    Args:
+        settings_directory:
+            Working directory for the synthetic dotenv file.
+        monkeypatch:
+            Environment isolation fixture.
+    """
+
+    (settings_directory / ".env").write_text(
+        "SUPPORT_DESK_ENABLE_INFERENCE=1\n"
+        "SUPPORT_DESK_MODEL=file-model\n"
+        "OPENAI_API_KEY=synthetic-key\n"
+        "DATABASE_URL=postgresql+psycopg://synthetic:synthetic@localhost/test\n",
+        encoding="utf-8",
+    )
+    for name in (
+        "SUPPORT_DESK_ENABLE_INFERENCE",
+        "SUPPORT_DESK_MODEL",
+        "OPENAI_API_KEY",
+        "DATABASE_URL",
+    ):
+        monkeypatch.setenv(name, "")
+
+    with (
+        patch("support_desk.composition.api.AsyncOpenAI") as provider,
+        patch("support_desk.composition.api.create_database_engine") as engine,
+        TestClient(build_app()) as client,
+    ):
+        assert client.get("/health/live").status_code == 200
+        assert client.get("/health/ready").status_code == 503
+
+    provider.assert_not_called()
+    engine.assert_not_called()

@@ -1,6 +1,5 @@
 """Configure the local API process from explicit provider settings."""
 
-import os
 from collections.abc import AsyncGenerator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import Literal, Self
@@ -8,14 +7,13 @@ from typing import Literal, Self
 from fastapi import FastAPI
 from openai import AsyncOpenAI
 from pydantic import (
-    BaseModel,
-    ConfigDict,
     Field,
     HttpUrl,
     SecretStr,
     field_validator,
     model_validator,
 )
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from support_desk.api import create_app
@@ -42,11 +40,11 @@ from support_desk.infrastructure.db import (
 )
 
 
-class AuthenticationSettings(BaseModel):
-    """Configure local or Cognito operator authentication.
+class ApiSettings(BaseSettings):
+    """Configure API authentication, model inference, storage, and local telemetry.
 
     Attributes:
-        mode:
+        authentication_mode:
             Authentication adapter selected for this process.
         issuer:
             Cognito user-pool issuer for deployed authentication.
@@ -54,93 +52,119 @@ class AuthenticationSettings(BaseModel):
             Cognito app client allowed to authenticate operators.
         operator_group:
             Cognito group authorized for operator use cases.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
-
-    mode: Literal["local", "cognito"] = Field(
-        description="Authentication adapter selected for this process."
-    )
-    issuer: HttpUrl | None = Field(
-        description="Cognito user-pool issuer for deployed authentication."
-    )
-    client_id: str = Field(
-        max_length=128,
-        description="Cognito app client allowed to authenticate operators.",
-    )
-    operator_group: str = Field(
-        min_length=1,
-        max_length=128,
-        description="Cognito group authorized for operator use cases.",
-    )
-
-    @model_validator(mode="after")
-    def validate_mode_configuration(self) -> Self:
-        """Require complete and mode-appropriate authentication settings.
-
-        Returns:
-            Validated authentication settings.
-
-        Raises:
-            ValueError:
-                Cognito settings are incomplete or supplied in local mode.
-        """
-
-        if self.mode == "cognito":
-            if self.issuer is None or not self.client_id:
-                raise ValueError(
-                    "Cognito authentication requires issuer and client ID."
-                )
-            if self.issuer.scheme != "https":
-                raise ValueError("Cognito issuer must use HTTPS.")
-        elif self.issuer is not None or self.client_id:
-            raise ValueError("Local authentication does not accept Cognito settings.")
-
-        return self
-
-    @classmethod
-    def from_environment(cls) -> Self:
-        """Read and validate authentication settings from the environment.
-
-        Returns:
-            Validated authentication settings.
-
-        Raises:
-            ValueError:
-                Authentication settings are invalid or incomplete.
-        """
-
-        return cls.model_validate(
-            {
-                "mode": os.environ.get("SUPPORT_DESK_AUTH_MODE", "local"),
-                "issuer": os.environ.get("SUPPORT_DESK_COGNITO_ISSUER") or None,
-                "client_id": os.environ.get("SUPPORT_DESK_COGNITO_CLIENT_ID", ""),
-                "operator_group": os.environ.get(
-                    "SUPPORT_DESK_OPERATOR_GROUP", "operators"
-                ),
-            }
-        )
-
-
-class InferenceSettings(BaseModel):
-    """Configure optional model inference.
-
-    Attributes:
-        enabled:
+        inference_enabled:
             Whether model inference is explicitly enabled.
         model:
             OpenAI Responses model identifier.
         api_key:
             OpenAI provider credential.
+        database_url:
+            SQLAlchemy PostgreSQL connection URL.
+        phoenix_mode:
+            Local trace collector configuration.
+        metrics_mode:
+            Local metrics listener configuration.
     """
 
-    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        env_ignore_empty=False,
+        case_sensitive=True,
+        extra="ignore",
+        frozen=True,
+        hide_input_in_errors=True,
+    )
 
-    enabled: bool = Field(description="Whether model inference is explicitly enabled.")
-    model: str = Field(description="OpenAI Responses model identifier.")
-    api_key: SecretStr = Field(description="OpenAI provider credential.", repr=False)
+    authentication_mode: Literal["local", "cognito"] = Field(
+        default="local",
+        validation_alias="SUPPORT_DESK_AUTH_MODE",
+        description="Authentication adapter selected for this process.",
+    )
+    issuer: HttpUrl | None = Field(
+        default=None,
+        validation_alias="SUPPORT_DESK_COGNITO_ISSUER",
+        description="Cognito user-pool issuer for deployed authentication.",
+    )
+    client_id: str = Field(
+        default="",
+        validation_alias="SUPPORT_DESK_COGNITO_CLIENT_ID",
+        max_length=128,
+        description="Cognito app client allowed to authenticate operators.",
+    )
+    operator_group: str = Field(
+        default="operators",
+        validation_alias="SUPPORT_DESK_OPERATOR_GROUP",
+        min_length=1,
+        max_length=128,
+        description="Cognito group authorized for operator use cases.",
+    )
+    inference_enabled: bool = Field(
+        default=False,
+        validation_alias="SUPPORT_DESK_ENABLE_INFERENCE",
+        description="Whether model inference is explicitly enabled.",
+    )
+    model: str = Field(
+        default="",
+        validation_alias="SUPPORT_DESK_MODEL",
+        description="OpenAI Responses model identifier.",
+    )
+    api_key: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias="OPENAI_API_KEY",
+        description="OpenAI provider credential.",
+        repr=False,
+    )
+    database_url: SecretStr = Field(
+        default=SecretStr(""),
+        validation_alias="DATABASE_URL",
+        description="SQLAlchemy PostgreSQL connection URL.",
+        repr=False,
+    )
+    phoenix_mode: str = Field(
+        default="off",
+        validation_alias="SUPPORT_DESK_PHOENIX",
+        description="Local trace collector configuration.",
+    )
+    metrics_mode: str = Field(
+        default="off",
+        validation_alias="SUPPORT_DESK_METRICS",
+        description="Local metrics listener configuration.",
+    )
 
-    @field_validator("enabled", mode="before")
+    @field_validator("issuer", mode="before")
+    @classmethod
+    def normalize_empty_issuer(cls, value: object) -> object:
+        """Treat an empty Cognito issuer as unset.
+
+        Args:
+            value:
+                Raw issuer value.
+
+        Returns:
+            Issuer value or None when empty.
+        """
+
+        return None if value == "" else value
+
+    @field_validator(
+        "client_id", "operator_group", "model", "api_key", "database_url", mode="before"
+    )
+    @classmethod
+    def strip_setting_whitespace(cls, value: object) -> object:
+        """Trim surrounding whitespace from settings that allow it.
+
+        Args:
+            value:
+                Raw text or secret value.
+
+        Returns:
+            Normalized setting value.
+        """
+
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("inference_enabled", mode="before")
     @classmethod
     def validate_enabled(cls, value: object) -> bool:
         """Accept only explicit boolean or zero/one enablement values.
@@ -165,77 +189,48 @@ class InferenceSettings(BaseModel):
         raise ValueError("SUPPORT_DESK_ENABLE_INFERENCE must be 0 or 1.")
 
     @model_validator(mode="after")
-    def validate_enabled_configuration(self) -> Self:
-        """Require provider settings when inference is enabled.
+    def validate_authentication(self) -> Self:
+        """Require complete and mode-appropriate authentication settings.
 
         Returns:
-            Validated inference settings.
+            Validated API settings.
 
         Raises:
             ValueError:
-                Enabled inference lacks a model or API key.
+                Cognito settings are incomplete or supplied in local mode.
         """
 
-        if self.enabled and (
-            not self.model or not self.api_key.get_secret_value().strip()
-        ):
-            raise ValueError("Enabled inference requires a model and API key.")
+        if self.authentication_mode == "cognito":
+            if self.issuer is None or not self.client_id:
+                raise ValueError(
+                    "Cognito authentication requires issuer and client ID."
+                )
+            if self.issuer.scheme != "https":
+                raise ValueError("Cognito issuer must use HTTPS.")
+        elif self.issuer is not None or self.client_id:
+            raise ValueError("Local authentication does not accept Cognito settings.")
 
         return self
 
-    @classmethod
-    def from_environment(cls) -> Self:
-        """Read and validate inference settings from the environment.
+    @model_validator(mode="after")
+    def validate_inference(self) -> Self:
+        """Require a provider and database configuration for enabled inference.
 
         Returns:
-            Validated inference settings.
+            Validated API settings.
 
         Raises:
             ValueError:
-                The enable flag is invalid or enabled settings are incomplete.
+                Enabled inference lacks a model, API key, or database URL.
         """
 
-        return cls.model_validate(
-            {
-                "enabled": os.environ.get("SUPPORT_DESK_ENABLE_INFERENCE", ""),
-                "model": os.environ.get("SUPPORT_DESK_MODEL", "").strip(),
-                "api_key": os.environ.get("OPENAI_API_KEY", "").strip(),
-            }
-        )
+        if self.inference_enabled:
+            if not self.model or not self.api_key.get_secret_value():
+                raise ValueError("Enabled inference requires a model and API key.")
+            if not self.database_url.get_secret_value():
+                raise ValueError("DATABASE_URL is required when inference is enabled.")
 
-
-class DatabaseSettings(BaseModel):
-    """Configure durable PostgreSQL persistence.
-
-    Attributes:
-        url:
-            SQLAlchemy PostgreSQL connection URL.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
-
-    url: SecretStr = Field(
-        description="SQLAlchemy PostgreSQL connection URL.",
-        repr=False,
-    )
-
-    @classmethod
-    def from_environment(cls) -> Self:
-        """Read and validate database settings from the environment.
-
-        Returns:
-            Validated database settings.
-
-        Raises:
-            ValueError:
-                The database URL is absent.
-        """
-
-        url = os.environ.get("DATABASE_URL", "").strip()
-        if not url:
-            raise ValueError("DATABASE_URL is required when inference is enabled.")
-
-        return cls.model_validate({"url": url})
+        return self
 
 
 def build_app() -> FastAPI:
@@ -245,22 +240,23 @@ def build_app() -> FastAPI:
         Configured API with independently enabled persistence and inference.
     """
 
-    authentication = AuthenticationSettings.from_environment()
-    authenticator = _build_authenticator(authentication)
-    authorizer = OperatorAuthorizer(required_group=authentication.operator_group)
+    settings = ApiSettings()
+    authenticator = _build_authenticator(settings)
+    authorizer = OperatorAuthorizer(required_group=settings.operator_group)
 
-    inference = InferenceSettings.from_environment()
-    endpoint = _local_phoenix_endpoint(authentication.mode)
+    endpoint = _local_phoenix_endpoint(
+        settings.phoenix_mode, settings.authentication_mode
+    )
     resources: list[AbstractAsyncContextManager[object]] = []
-    metrics = _local_metrics(authentication.mode)
+    metrics = _local_metrics(settings.metrics_mode, settings.authentication_mode)
     if metrics is not None:
         resources.append(metrics.serve("0.0.0.0"))
     service = None
     saved_interactions = None
 
-    if inference.enabled or os.environ.get("DATABASE_URL", "").strip():
-        database = DatabaseSettings.from_environment()
-        engine = create_database_engine(database.url.get_secret_value())
+    database_url = settings.database_url.get_secret_value()
+    if database_url:
+        engine = create_database_engine(database_url)
         resources.append(_manage_database_engine(engine))
         repository = DbGenerationRepository(create_session_factory(engine))
         saved_interactions = SavedInteractionService(repository)
@@ -270,15 +266,15 @@ def build_app() -> FastAPI:
     if provider is not None:
         resources.insert(0, manage_tracing(provider))
 
-    if inference.enabled:
+    if settings.inference_enabled:
         client = AsyncOpenAI(
-            api_key=inference.api_key.get_secret_value(), max_retries=0, timeout=40
+            api_key=settings.api_key.get_secret_value(), max_retries=0, timeout=40
         )
         resources.append(client)
         service = AnswerService(
-            AgentsAnswerGenerator(client, inference.model, tracer, metrics),
+            AgentsAnswerGenerator(client, settings.model, tracer, metrics),
             repository,
-            inference.model,
+            settings.model,
         )
 
     app = create_app(
@@ -295,10 +291,12 @@ def build_app() -> FastAPI:
     return app
 
 
-def _local_phoenix_endpoint(auth_mode: str) -> str | None:
+def _local_phoenix_endpoint(mode: str, auth_mode: str) -> str | None:
     """Resolve explicit local tracing settings to a fixed collector URL.
 
     Args:
+        mode:
+            Configured local telemetry mode.
         auth_mode:
             Authentication adapter selected for the API.
 
@@ -310,7 +308,6 @@ def _local_phoenix_endpoint(auth_mode: str) -> str | None:
             The tracing mode is unknown or requires local authentication.
     """
 
-    mode = os.environ.get("SUPPORT_DESK_PHOENIX", "off")
     if mode == "off":
         return None
     endpoints = {
@@ -324,10 +321,12 @@ def _local_phoenix_endpoint(auth_mode: str) -> str | None:
     return endpoints[mode]
 
 
-def _local_metrics(auth_mode: str) -> OperationalMetrics | None:
+def _local_metrics(mode: str, auth_mode: str) -> OperationalMetrics | None:
     """Enable a private scrape listener for local Compose.
 
     Args:
+        mode:
+            Configured local telemetry mode.
         auth_mode:
             Authentication adapter selected for the API.
 
@@ -339,7 +338,6 @@ def _local_metrics(auth_mode: str) -> OperationalMetrics | None:
             The metrics mode is invalid or requires local authentication.
     """
 
-    mode = os.environ.get("SUPPORT_DESK_METRICS", "off")
     if mode == "off":
         return None
     if mode != "compose":
@@ -349,20 +347,18 @@ def _local_metrics(auth_mode: str) -> OperationalMetrics | None:
     return OperationalMetrics()
 
 
-def _build_authenticator(
-    settings: AuthenticationSettings,
-) -> AccessTokenAuthenticator:
+def _build_authenticator(settings: ApiSettings) -> AccessTokenAuthenticator:
     """Construct the configured authentication adapter.
 
     Args:
         settings:
-            Validated authentication settings.
+            Validated API settings.
 
     Returns:
         Local or Cognito access-token authenticator.
     """
 
-    if settings.mode == "local":
+    if settings.authentication_mode == "local":
         return LocalOperatorAuthenticator(settings.operator_group)
     if settings.issuer is None:
         raise RuntimeError("Validated Cognito settings lost their issuer.")

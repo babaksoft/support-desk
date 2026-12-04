@@ -674,3 +674,20 @@ Both images ran as UID 10001 and imported the project from the installed wheel.
 The local `linux/amd64` release build verified all three ECS entry points, the
 RDS CA bundle, and the packaged Boardlight references. The Cognito launcher
 reached Streamlit health with synthetic settings and networking disabled.
+
+Pre-smoke refactor step 4 (2026-12-04): Pydantic Settings loads API and UI
+configuration from the process environment and an optional `.env` in the
+working directory. Synthetic fixtures verified startup with defaults, file
+loading, shell precedence including empty overrides, and inference validation.
+Compose interpolation passed with both optional profiles and preserved the
+standard project volume names. A disposable Compose stack applied migration
+`20261116_01`, passed the API and UI health checks, and returned HTTP 503 with
+inference disabled. Host Alembic applied the same migration using an explicit
+synthetic env file. The local `linux/amd64` release build preserved the ECS
+entry points and started the Cognito launcher with synthetic settings.
+
+The default suite passed 105 tests, and all six PostgreSQL integration tests
+passed separately. isort, Ruff, mypy, the package build, lockfile validation,
+and relative-link checks passed. Black reached its 30-second cap and remains
+incomplete. Paid smoke and evaluation continue to require explicit
+`.env.smoke` loading and an agreed budget.
