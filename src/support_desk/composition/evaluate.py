@@ -125,6 +125,7 @@ def main() -> None:
             {
                 "model": GPT_54_MINI_SNAPSHOT,
                 "metric": "Faithfulness",
+                "api": "OpenAI Responses",
                 "prompts": "RAGAS defaults for installed version",
                 "version": version("ragas"),
                 "max_output_tokens": JUDGE_OUTPUT_TOKENS,

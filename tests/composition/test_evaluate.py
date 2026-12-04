@@ -112,7 +112,7 @@ async def test_ragas_uses_two_bounded_calls_and_cited_context(
     ) as transport:
         async with AsyncOpenAI(
             api_key="synthetic",
-            base_url="https://api.openai.com/v1",
+            base_url="https://evaluation.example/v1",
             max_retries=0,
             http_client=transport,
         ) as client:
@@ -131,16 +131,18 @@ def _judge_response(request: Request) -> Response:
 
     Args:
         request:
-            Instructor's OpenAI Chat Completions request.
+            OpenAI Responses request containing a RAGAS prompt and schema.
 
     Returns:
         Completion with deterministic output and provider usage.
     """
 
-    assert request.url.path == "/v1/chat/completions"
+    assert request.url.path == "/v1/responses"
     body = json.loads(request.content)
-    assert body["reasoning_effort"] == "none"
-    prompt = body["messages"][-1]["content"]
+    assert body["reasoning"] == {"effort": "none"}
+    assert body["max_output_tokens"] == 2048
+    assert body["text"]["format"]["strict"] is True
+    prompt = body["input"]
     statements: list[str] | list[dict[str, object]]
     if "word-by-word" in prompt:
         assert "BL-PLANS" in prompt
@@ -157,23 +159,29 @@ def _judge_response(request: Request) -> Response:
     return Response(
         200,
         json={
-            "id": "chatcmpl_synthetic",
+            "id": "resp_synthetic",
             "model": GPT_54_MINI_SNAPSHOT,
-            "object": "chat.completion",
-            "created": 0,
-            "choices": [
+            "object": "response",
+            "created_at": 0,
+            "status": "completed",
+            "output": [
                 {
-                    "index": 0,
-                    "message": {
-                        "role": "assistant",
-                        "content": json.dumps({"statements": statements}),
-                    },
-                    "finish_reason": "stop",
+                    "id": "msg_synthetic",
+                    "type": "message",
+                    "role": "assistant",
+                    "status": "completed",
+                    "content": [
+                        {
+                            "type": "output_text",
+                            "text": json.dumps({"statements": statements}),
+                            "annotations": [],
+                        }
+                    ],
                 }
             ],
             "usage": {
-                "prompt_tokens": 100,
-                "completion_tokens": 10,
+                "input_tokens": 100,
+                "output_tokens": 10,
                 "total_tokens": 110,
             },
         },

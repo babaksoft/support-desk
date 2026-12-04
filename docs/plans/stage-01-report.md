@@ -628,7 +628,6 @@ PostgreSQL integration cases and the locked RAGAS integration through a syntheti
 OpenAI transport. Black formatted the changed files and reached the 30-second
 cap, so formatting verification remains incomplete. The
 [evaluation runbook](../learning/slice-1.8.md) records the opt-in paid procedure.
-Live model and judge evidence remains pending a fresh approved budget.
 
 ### Slice 1.8 pre-smoke refactor
 
@@ -691,3 +690,27 @@ passed separately. isort, Ruff, mypy, the package build, lockfile validation,
 and relative-link checks passed. Black reached its 30-second cap and remains
 incomplete. Paid smoke and evaluation continue to require explicit
 `.env.smoke` loading and an agreed budget.
+
+### Paid evaluation closeout
+
+On 2026-12-04, two full 12-case evaluations completed using the pinned
+GPT-5.4 mini snapshot and RAGAS 0.4.4. An earlier networked attempt produced
+all drafts and received authentication errors from Chat Completions for the
+judge. The final adapter uses structured outputs on the Responses API for
+the same RAGAS prompts and scoring. Synthetic Boardlight data was approved
+for both model roles. No cloud deployment was performed.
+
+Both completed runs passed all schema and tool checks. Both answered the
+two ambiguous questions instead of asking the expected clarifying questions.
+Rubric review also found an incorrect Free-plan membership implication that
+the judge scored 1.00. The reports, per-case verdicts, latency, and cost are
+summarized in the [learning record](../learning/slice-1.8.md#paid-baseline-on-2026-12-04).
+Across all attempts, USD 1.29961 was reserved against the approved USD 2.00.
+Observed usage implied USD 0.14822, with eight calls missing usage.
+
+The fixture reports matched byte for byte. The credential-free suite passed
+105 tests, including the updated RAGAS mock-transport test, with six PostgreSQL
+tests skipped in this run. isort, Ruff, and mypy passed. Black reached the
+30-second cap in the initial check. The maintainer then ran the quality check
+script and confirmed all checks passed, including Black. Slice 1.9 will use the
+completed baseline to compare prompt changes and calibrate the judge.
