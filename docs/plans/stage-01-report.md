@@ -654,3 +654,23 @@ The AWS workflow now builds the API Dockerfile for the single ECS release image.
 A local `linux/amd64` build verified the Uvicorn and Alembic entry points, the
 migration files, and the RDS CA bundle. The Cognito UI launcher reached Streamlit
 health with synthetic settings and networking disabled.
+
+Pre-smoke refactor step 3 (2026-12-04): both Dockerfiles use the same locked
+dependency layer and BuildKit `uv` download cache. The builder installs the
+project non-editably after copying the source. The runtime keeps the installed
+environment and the files required by the existing commands, including the
+Streamlit script at its existing absolute path.
+
+On the same builder, both warm rebuilds reused the dependency and project layers.
+A source-only change rebuilt the project layer once. Both images reused the
+dependency layer, and the second build reused the new project layer. Changing
+only the locked `idna` version in a temporary build context reran dependency
+installation. `uv` prepared one package and reused the cached downloads for
+the other packages. The second image reused the resulting dependency layer.
+
+The disposable Compose stack applied migration `20261116_01`, passed the API
+and UI health checks, and returned the expected HTTP 503 with inference disabled.
+Both images ran as UID 10001 and imported the project from the installed wheel.
+The local `linux/amd64` release build verified all three ECS entry points, the
+RDS CA bundle, and the packaged Boardlight references. The Cognito launcher
+reached Streamlit health with synthetic settings and networking disabled.
