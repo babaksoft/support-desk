@@ -204,10 +204,13 @@ configuration and login arrive with the Slice 1.3 infrastructure.
 
 ## Local Compose
 
+Run these Compose commands from the repository root. The root project directory
+keeps the existing project name and named volumes.
+
 **Networked build:** downloads base images and locked dependencies.
 
 ```bash
-SUPPORT_DESK_ENABLE_INFERENCE=0 SUPPORT_DESK_MODEL= OPENAI_API_KEY= docker compose --env-file /dev/null up --build
+SUPPORT_DESK_ENABLE_INFERENCE=0 SUPPORT_DESK_MODEL= OPENAI_API_KEY= docker compose --project-directory . -f ops/compose/compose.yaml --env-file /dev/null up --build
 ```
 
 Compose starts PostgreSQL, applies the reviewed Alembic migration, starts the
@@ -215,13 +218,23 @@ non-root API on `127.0.0.1:8000`, waits for its liveness check, and then starts
 Streamlit on `127.0.0.1:8501`. The database is not exposed to the host. Its named
 volume persists across normal restarts. This command explicitly disables inference
 and ignores local dotenv files. Previously saved drafts can still be reopened.
-Stop the services with `docker compose down`.
-Deleting the database volume with `docker compose down --volumes` is destructive.
+Stop the services with:
+
+```bash
+docker compose --project-directory . -f ops/compose/compose.yaml --env-file /dev/null down
+```
+
+**Destructive:** adding `--volumes` to the stop command deletes the project's
+named volumes.
 
 **Networked, billable, data-sharing:** after agreeing a new run budget, the same
-stack can load the ignored mode-`600` smoke settings explicitly with
-`docker compose --env-file .env.smoke up --build`. Each new submission can incur
-model charges under the limits described above.
+stack can load the ignored mode-`600` smoke settings explicitly:
+
+```bash
+docker compose --project-directory . -f ops/compose/compose.yaml --env-file .env.smoke up --build
+```
+
+Each new submission can incur model charges under the limits described above.
 Successful drafts are saved automatically and can be reopened in **Saved drafts**.
 
 ### Local Phoenix tracing
@@ -230,7 +243,7 @@ Successful drafts are saved automatically and can be reopened in **Saved drafts*
 This command leaves paid inference disabled.
 
 ```bash
-SUPPORT_DESK_PHOENIX=compose SUPPORT_DESK_ENABLE_INFERENCE=0 SUPPORT_DESK_MODEL= OPENAI_API_KEY= docker compose --env-file /dev/null --profile tracing up --build
+SUPPORT_DESK_PHOENIX=compose SUPPORT_DESK_ENABLE_INFERENCE=0 SUPPORT_DESK_MODEL= OPENAI_API_KEY= docker compose --project-directory . -f ops/compose/compose.yaml --env-file /dev/null --profile tracing up --build
 ```
 
 The Compose API sends OTLP over HTTP to `phoenix:6006/v1/traces`.
@@ -239,7 +252,7 @@ For an API running directly on the host, start just the Phoenix server. Docker
 downloads the pinned image if needed:
 
 ```bash
-docker compose --env-file /dev/null --profile tracing up -d phoenix
+docker compose --project-directory . -f ops/compose/compose.yaml --env-file /dev/null --profile tracing up -d phoenix
 ```
 
 In the API terminal, set `SUPPORT_DESK_PHOENIX=host` when running the
@@ -262,8 +275,11 @@ queue. Collector downtime can drop spans while generation and saving continue.
 Phoenix's local UI and collector rely on loopback access from the host and the
 trusted Compose network. SQLite traces use the separate
 `support-desk-phoenix` named volume with seven-day retention. Phoenix external
-resources are disabled. Use `docker compose --env-file /dev/null --profile tracing down`
-to stop the stack and preserve both named volumes.
+resources are disabled. Stop the stack and preserve both named volumes with:
+
+```bash
+docker compose --project-directory . -f ops/compose/compose.yaml --env-file /dev/null --profile tracing down
+```
 
 ### Local operational metrics
 
@@ -275,7 +291,7 @@ installation. A fresh data volume can require a download from Grafana's catalog.
 [Grafana Prometheus data source](https://grafana.com/docs/grafana/latest/datasources/prometheus/#plugin-updates)
 
 ```bash
-SUPPORT_DESK_METRICS=compose SUPPORT_DESK_ENABLE_INFERENCE=0 SUPPORT_DESK_MODEL= OPENAI_API_KEY= docker compose --env-file /dev/null --profile metrics up --build
+SUPPORT_DESK_METRICS=compose SUPPORT_DESK_ENABLE_INFERENCE=0 SUPPORT_DESK_MODEL= OPENAI_API_KEY= docker compose --project-directory . -f ops/compose/compose.yaml --env-file /dev/null --profile metrics up --build
 ```
 
 Open [Support Desk Operations](http://127.0.0.1:3000/d/support-desk-operations) in
@@ -311,8 +327,12 @@ Prometheus stores history in the separate `support-desk-prometheus` named volume
 with a seven-day retention target and a 256 MiB block retention limit, whichever
 triggers first. Grafana stores its SQLite database and installed data source files
 in the `support-desk-grafana` named volume. A scrape outage can leave gaps even
-when the API keeps serving and recording counters. Stop the stack with
-`docker compose --env-file /dev/null --profile metrics down` to preserve both volumes.
+when the API keeps serving and recording counters. Stop the stack and preserve
+the named volumes with:
+
+```bash
+docker compose --project-directory . -f ops/compose/compose.yaml --env-file /dev/null --profile metrics down
+```
 
 ## Database management
 

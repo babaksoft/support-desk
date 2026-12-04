@@ -629,3 +629,14 @@ OpenAI transport. Black formatted the changed files and reached the 30-second
 cap, so formatting verification remains incomplete. The
 [evaluation runbook](../learning/slice-1.8.md) records the opt-in paid procedure.
 Live model and judge evidence remains pending a fresh approved budget.
+
+### Slice 1.8 pre-smoke refactor
+
+Pre-smoke refactor step 1 (2026-12-04): the relocated Compose file resolved to
+the same configuration with tracing and metrics enabled. The comparison covered
+the `support-desk` project, all four named volumes, metrics mounts, loopback
+bindings, and repository-root build contexts. A disposable project with host ports
+disabled applied migration `20261116_01`. API liveness and Streamlit health
+returned HTTP 200. With inference disabled, API readiness and question submission
+returned HTTP 503 with `generation_unavailable`. The disposable resources were
+removed after verification.
