@@ -24,9 +24,11 @@ jobs:
           - name: Ruff
             command: uv run --locked ruff check src tests
           - name: mypy
-            command: uv run --locked mypy src tests
+            command: uv run --locked --group eval mypy src tests
           - name: pytest
             command: uv run --locked pytest -v
+          - name: Evaluation adapter
+            command: uv run --locked --group eval pytest -v tests/composition/test_evaluate.py
           - name: Package build
             command: uv build
     steps:

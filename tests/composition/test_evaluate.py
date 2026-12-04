@@ -12,7 +12,7 @@ from openai import AsyncOpenAI
 from support_desk.composition.evaluate import main
 from support_desk.domain import AnswerDraft
 from support_desk.infrastructure import GPT_54_MINI_SNAPSHOT
-from support_desk.infrastructure.evaluation import EvaluationBudget, FaithfulnessJudge
+from support_desk.infrastructure.evaluation import EvaluationBudget
 
 
 def test_replays_versioned_fixtures_without_provider_calls(
@@ -96,14 +96,19 @@ async def test_budget_blocks_unsendable_request_and_keeps_unknown_usage() -> Non
 )
 @pytest.mark.asyncio
 async def test_ragas_uses_two_bounded_calls_and_cited_context(
-    draft: AnswerDraft,
+    draft: AnswerDraft, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """Exercise the locked RAGAS adapter through a synthetic OpenAI transport.
 
     Args:
         draft:
             Schema-valid answer citing BL-PLANS.
+        monkeypatch:
+            Disable RAGAS analytics before importing the judge.
     """
+
+    monkeypatch.setenv("RAGAS_DO_NOT_TRACK", "true")
+    from support_desk.infrastructure.ragas_judge import FaithfulnessJudge
 
     budget = EvaluationBudget(Decimal("1"), max_calls=2)
     async with AsyncClient(
