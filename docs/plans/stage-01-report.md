@@ -629,3 +629,65 @@ OpenAI transport. Black formatted the changed files and reached the 30-second
 cap, so formatting verification remains incomplete. The
 [evaluation runbook](../learning/slice-1.8.md) records the opt-in paid procedure.
 Live model and judge evidence remains pending a fresh approved budget.
+
+### Slice 1.8 pre-smoke refactor
+
+Pre-smoke refactor step 1 (2026-12-04): the relocated Compose file resolved to
+the same configuration with tracing and metrics enabled. The comparison covered
+the `support-desk` project, all four named volumes, metrics mounts, loopback
+bindings, and repository-root build contexts. A disposable project with host ports
+disabled applied migration `20261116_01`. API liveness and Streamlit health
+returned HTTP 200. With inference disabled, API readiness and question submission
+returned HTTP 503 with `generation_unavailable`. The disposable resources were
+removed after verification.
+
+Pre-smoke refactor step 2 (2026-12-04): Compose built the shared API image once
+through the migration service. FastAPI and Alembic used the same image ID, and
+the dedicated Streamlit image supplied its own command and health check. Both
+images ran as UID 10001 and installed the same locked Python dependencies.
+Both optional profiles resolved. Standalone migration and full-stack startup
+each applied migration `20261116_01` in a disposable project. The full stack
+passed the API and UI health checks and returned HTTP 503 for question submission
+with inference disabled.
+
+The AWS workflow now builds the API Dockerfile for the single ECS release image.
+A local `linux/amd64` build verified the Uvicorn and Alembic entry points, the
+migration files, and the RDS CA bundle. The Cognito UI launcher reached Streamlit
+health with synthetic settings and networking disabled.
+
+Pre-smoke refactor step 3 (2026-12-04): both Dockerfiles use the same locked
+dependency layer and BuildKit `uv` download cache. The builder installs the
+project non-editably after copying the source. The runtime keeps the installed
+environment and the files required by the existing commands, including the
+Streamlit script at its existing absolute path.
+
+On the same builder, both warm rebuilds reused the dependency and project layers.
+A source-only change rebuilt the project layer once. Both images reused the
+dependency layer, and the second build reused the new project layer. Changing
+only the locked `idna` version in a temporary build context reran dependency
+installation. `uv` prepared one package and reused the cached downloads for
+the other packages. The second image reused the resulting dependency layer.
+
+The disposable Compose stack applied migration `20261116_01`, passed the API
+and UI health checks, and returned the expected HTTP 503 with inference disabled.
+Both images ran as UID 10001 and imported the project from the installed wheel.
+The local `linux/amd64` release build verified all three ECS entry points, the
+RDS CA bundle, and the packaged Boardlight references. The Cognito launcher
+reached Streamlit health with synthetic settings and networking disabled.
+
+Pre-smoke refactor step 4 (2026-12-04): Pydantic Settings loads API and UI
+configuration from the process environment and an optional `.env` in the
+working directory. Synthetic fixtures verified startup with defaults, file
+loading, shell precedence including empty overrides, and inference validation.
+Compose interpolation passed with both optional profiles and preserved the
+standard project volume names. A disposable Compose stack applied migration
+`20261116_01`, passed the API and UI health checks, and returned HTTP 503 with
+inference disabled. Host Alembic applied the same migration using an explicit
+synthetic env file. The local `linux/amd64` release build preserved the ECS
+entry points and started the Cognito launcher with synthetic settings.
+
+The default suite passed 105 tests, and all six PostgreSQL integration tests
+passed separately. isort, Ruff, mypy, the package build, lockfile validation,
+and relative-link checks passed. Black reached its 30-second cap and remains
+incomplete. Paid smoke and evaluation continue to require explicit
+`.env.smoke` loading and an agreed budget.

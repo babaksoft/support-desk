@@ -1,3 +1,7 @@
+x-api-image: &api-image
+  image: "${COMPOSE_PROJECT_NAME}-api"
+  pull_policy: never
+
 services:
   database:
     image: postgres:17.12@sha256:0d938e975177bef9f1f61f3f9dbcf2e0aa0a139568f66d3415ed8892eb97f6ac
@@ -14,7 +18,11 @@ services:
       - support-desk-postgres:/var/lib/postgresql/data
 
   migrate:
-    build: .
+    <<: *api-image
+    # This job can start on its own and is required before the API starts.
+    build:
+      context: .
+      dockerfile: ops/docker/api.Dockerfile
     command: ["/app/.venv/bin/alembic", "upgrade", "head"]
     depends_on:
       database:
@@ -23,7 +31,7 @@ services:
       DATABASE_URL: postgresql+psycopg://support_desk:synthetic-local-password@database/support_desk
 
   api:
-    build: .
+    <<: *api-image
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -81,29 +89,14 @@ services:
       - support-desk-grafana:/var/lib/grafana
 
   ui:
-    build: .
-    command:
-      - /app/.venv/bin/streamlit
-      - run
-      - /app/src/support_desk/composition/ui.py
-      - --server.address=0.0.0.0
-      - --server.port=8501
-      - --server.headless=true
+    build:
+      context: .
+      dockerfile: ops/docker/ui.Dockerfile
     depends_on:
       api:
         condition: service_healthy
     environment:
       SUPPORT_DESK_API_URL: http://api:8000
-    healthcheck:
-      test:
-        - CMD
-        - /app/.venv/bin/python
-        - -c
-        - "from urllib.request import urlopen; urlopen('http://127.0.0.1:8501/_stcore/health', timeout=2)"
-      interval: 30s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
     ports:
       - "127.0.0.1:8501:8501"
 
