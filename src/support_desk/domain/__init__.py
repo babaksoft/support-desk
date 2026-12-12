@@ -1,12 +1,7 @@
 """Product-question values and generation capability."""
 
 from support_desk.domain.answers import AnswerDraft, AnswerGenerator, Evidence, SourceId
-from support_desk.domain.identity import (
-    AccessTokenAuthenticator,
-    AccessTokenRejected,
-    AuthenticatedActor,
-)
-from support_desk.domain.interactions import (
+from support_desk.domain.generation import (
     AttemptOutcome,
     DuplicateSubmissionConflict,
     GenerationAdmission,
@@ -14,10 +9,15 @@ from support_desk.domain.interactions import (
     GenerationRequest,
     InvalidGenerationRetry,
 )
-from support_desk.domain.saved_interactions import (
-    SavedInteraction,
-    SavedInteractionRepository,
-    SavedInteractionSummary,
+from support_desk.domain.identity import (
+    AccessTokenAuthenticator,
+    AccessTokenRejected,
+    AuthenticatedActor,
+)
+from support_desk.domain.interactions import (
+    Interaction,
+    InteractionRepository,
+    InteractionSummary,
 )
 
 __all__ = [
@@ -33,8 +33,8 @@ __all__ = [
     "GenerationRepository",
     "GenerationRequest",
     "InvalidGenerationRetry",
-    "SavedInteraction",
-    "SavedInteractionRepository",
-    "SavedInteractionSummary",
+    "Interaction",
+    "InteractionRepository",
+    "InteractionSummary",
     "SourceId",
 ]

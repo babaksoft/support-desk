@@ -1,164 +1,87 @@
-"""Define durable support-interaction and generation-attempt values."""
+"""Define saved product-question values and their read contract."""
 
 from datetime import datetime
-from enum import StrEnum
-from typing import Protocol, Self
+from typing import Protocol
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field
 
 from support_desk.domain.answers import AnswerDraft
 
 
-class AttemptOutcome(StrEnum):
-    """Identify the durable outcome of one generation attempt."""
-
-    STARTED = "started"
-    SUCCEEDED = "succeeded"
-    FAILED = "failed"
-    TIMED_OUT = "timed_out"
-    CANCELLED = "cancelled"
-
-
-class GenerationRequest(BaseModel):
-    """Describe one idempotent request for generated guidance.
+class InteractionSummary(BaseModel):
+    """Identify a saved product question with a generated draft.
 
     Attributes:
-        submission_id:
-            Client-generated idempotency key for this attempt.
-        operator_subject:
-            Authenticated operator identity that owns the request.
+        id:
+            Stable support-interaction identity.
         question:
-            Operator-authored product question.
-        model_id:
-            Configured generation model identifier.
-        retry_of_attempt_id:
-            Failed attempt explicitly retried by this request.
-    """
-
-    model_config = ConfigDict(frozen=True, extra="forbid", str_strip_whitespace=True)
-
-    submission_id: UUID = Field(description="Idempotency key for this attempt.")
-    operator_subject: str = Field(
-        min_length=1,
-        max_length=256,
-        description="Authenticated operator identity that owns the request.",
-    )
-    question: str = Field(
-        min_length=1,
-        max_length=2048,
-        description="Product question submitted for generation.",
-    )
-    model_id: str = Field(
-        min_length=1,
-        max_length=256,
-        description="Configured generation model identifier.",
-    )
-    retry_of_attempt_id: UUID | None = Field(
-        default=None,
-        description="Failed attempt explicitly retried by this request.",
-    )
-
-
-class GenerationAdmission(BaseModel):
-    """Report a new attempt or the outcome of an idempotent replay.
-
-    Attributes:
-        attempt_id:
-            Durable generation-attempt identity.
-        outcome:
-            Current durable attempt outcome.
-        draft:
-            Stored successful draft for an idempotent replay.
-        replayed:
-            Whether the submission already existed.
+            Original product question.
+        created_at:
+            Time the interaction was accepted.
     """
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    attempt_id: UUID = Field(description="Durable generation-attempt identity.")
-    outcome: AttemptOutcome = Field(description="Current durable attempt outcome.")
-    draft: AnswerDraft | None = Field(
-        default=None,
-        description="Stored successful draft for an idempotent replay.",
+    id: UUID = Field(description="Stable support-interaction identity.")
+    question: str = Field(
+        min_length=1, max_length=2048, description="Original product question."
     )
-    replayed: bool = Field(description="Whether the submission already existed.")
-
-    @model_validator(mode="after")
-    def validate_draft(self) -> Self:
-        """Keep stored drafts consistent with successful outcomes.
-
-        Returns:
-            Validated admission result.
-
-        Raises:
-            ValueError:
-                Draft presence does not match the attempt outcome.
-        """
-
-        if (self.outcome is AttemptOutcome.SUCCEEDED) != (self.draft is not None):
-            raise ValueError("Only successful attempts contain a draft.")
-        return self
+    created_at: datetime = Field(description="Time the interaction was accepted.")
 
 
-class DuplicateSubmissionConflict(Exception):
-    """Report reuse of an idempotency key for a different request."""
+class Interaction(InteractionSummary):
+    """Describe a saved question and its unreviewed draft.
+
+    Attributes:
+        id:
+            Stable support-interaction identity.
+        question:
+            Original product question.
+        created_at:
+            Time the interaction was accepted.
+        draft:
+            Stored draft and its versioned evidence.
+    """
+
+    draft: AnswerDraft = Field(description="Stored draft and its versioned evidence.")
 
 
-class InvalidGenerationRetry(Exception):
-    """Report a retry that does not name an eligible failed attempt."""
+class InteractionRepository(Protocol):
+    """Read saved drafts within one operator's interaction history."""
 
-
-class GenerationRepository(Protocol):
-    """Persist support interactions and generation-attempt outcomes."""
-
-    async def begin_attempt(self, request: GenerationRequest) -> GenerationAdmission:
-        """Create an attempt or return its previously stored outcome.
+    async def list_saved(
+        self, operator_subject: str, limit: int, offset: int
+    ) -> list[InteractionSummary]:
+        """List saved questions in reverse acceptance order.
 
         Args:
-            request:
-                Authenticated idempotent generation request.
+            operator_subject:
+                Authenticated owner of the saved interactions.
+            limit:
+                Maximum number of summaries to return.
+            offset:
+                Number of summaries to skip.
 
         Returns:
-            New attempt admission or existing durable outcome.
-
-        Raises:
-            DuplicateSubmissionConflict:
-                The submission identity was reused with different input.
-            InvalidGenerationRetry:
-                The requested retry target is absent or ineligible.
+            Ordered page of saved interaction summaries.
         """
 
         ...
 
-    async def finish_attempt(
-        self,
-        attempt_id: UUID,
-        outcome: AttemptOutcome,
-        draft: AnswerDraft | None = None,
-    ) -> None:
-        """Store one terminal attempt outcome.
+    async def get_saved(
+        self, operator_subject: str, interaction_id: UUID
+    ) -> Interaction | None:
+        """Find a saved question and its draft within the owner's history.
 
         Args:
-            attempt_id:
-                Durable attempt to finish.
-            outcome:
-                Terminal success or safe failure category.
-            draft:
-                Successful generated draft, when available.
-        """
-
-        ...
-
-    async def purge_expired(self, before: datetime) -> int:
-        """Delete interactions whose retention deadline has passed.
-
-        Args:
-            before:
-                Inclusive retention cutoff.
+            operator_subject:
+                Authenticated owner of the saved interaction.
+            interaction_id:
+                Stable support-interaction identity.
 
         Returns:
-            Number of deleted interactions.
+            Matching saved interaction if visible to the owner.
         """
 
         ...

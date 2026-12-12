@@ -8,8 +8,8 @@ from sqlalchemy.orm import selectinload
 
 from support_desk.domain import (
     AttemptOutcome,
-    SavedInteraction,
-    SavedInteractionSummary,
+    Interaction,
+    InteractionSummary,
 )
 from support_desk.infrastructure.db.models import (
     GenerationAttemptModel,
@@ -33,7 +33,7 @@ class DbInteractionRepository:
 
     async def list_saved(
         self, operator_subject: str, limit: int, offset: int
-    ) -> list[SavedInteractionSummary]:
+    ) -> list[InteractionSummary]:
         """List questions with a completed draft for one authenticated owner.
 
         Args:
@@ -67,7 +67,7 @@ class DbInteractionRepository:
         async with self._session_factory() as session:
             rows = await session.execute(statement)
             return [
-                SavedInteractionSummary(
+                InteractionSummary(
                     id=interaction_id, question=question, created_at=created_at
                 )
                 for interaction_id, question, created_at in rows
@@ -75,7 +75,7 @@ class DbInteractionRepository:
 
     async def get_saved(
         self, operator_subject: str, interaction_id: UUID
-    ) -> SavedInteraction | None:
+    ) -> Interaction | None:
         """Load a completed draft and evidence for its authenticated owner.
 
         Args:
@@ -105,7 +105,7 @@ class DbInteractionRepository:
             attempt = await session.scalar(statement)
             if attempt is None:
                 return None
-            return SavedInteraction(
+            return Interaction(
                 id=attempt.interaction.id,
                 question=attempt.interaction.question,
                 created_at=attempt.interaction.created_at,

@@ -5,7 +5,7 @@ from uuid import uuid4
 
 import streamlit as st
 
-from support_desk.domain import AnswerDraft, SavedInteractionSummary
+from support_desk.domain import AnswerDraft, InteractionSummary
 from support_desk.ui.client import (
     ApiClientFailure,
     ApiUnavailable,
@@ -122,8 +122,8 @@ def _render_saved_drafts(client: InteractionApi) -> None:
 
 
 def _choose_saved_question(
-    summaries: list[SavedInteractionSummary], offset: int
-) -> SavedInteractionSummary | None:
+    summaries: list[InteractionSummary], offset: int
+) -> InteractionSummary | None:
     """Render one page of saved questions and its navigation.
 
     Args:
@@ -162,7 +162,7 @@ def _choose_saved_question(
     )
 
 
-def _saved_question_label(summary: SavedInteractionSummary) -> str:
+def _saved_question_label(summary: InteractionSummary) -> str:
     """Build a compact label for one saved question.
 
     Args:

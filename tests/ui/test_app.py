@@ -8,7 +8,7 @@ from uuid import UUID, uuid4
 import pytest
 from streamlit.testing.v1 import AppTest
 
-from support_desk.domain import AnswerDraft, SavedInteraction, SavedInteractionSummary
+from support_desk.domain import AnswerDraft, Interaction, InteractionSummary
 from support_desk.ui import ApiClient, ApiClientFailure
 
 UI_SCRIPT = (
@@ -165,10 +165,10 @@ def test_reopens_saved_draft_in_fresh_session(
             Valid authored draft fixture.
     """
 
-    summary = SavedInteractionSummary(
+    summary = InteractionSummary(
         id=uuid4(), question="How many boards?", created_at=datetime.now(UTC)
     )
-    saved = SavedInteraction(**summary.model_dump(), draft=draft)
+    saved = Interaction(**summary.model_dump(), draft=draft)
     list_saved = Mock(return_value=[summary])
     get_saved = Mock(return_value=saved)
     monkeypatch.setattr(ApiClient, "list_saved", list_saved)

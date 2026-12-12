@@ -7,7 +7,7 @@ import httpx
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from support_desk.api.schemas import AnswerRequest
-from support_desk.domain import AnswerDraft, SavedInteraction, SavedInteractionSummary
+from support_desk.domain import AnswerDraft, Interaction, InteractionSummary
 
 
 class QuestionApi(Protocol):
@@ -40,7 +40,7 @@ class QuestionApi(Protocol):
 class InteractionApi(Protocol):
     """Read the authenticated operator's saved interactions."""
 
-    def list_saved(self, limit: int, offset: int) -> list[SavedInteractionSummary]:
+    def list_saved(self, limit: int, offset: int) -> list[InteractionSummary]:
         """List saved product questions from the authenticated operator's history.
 
         Args:
@@ -55,7 +55,7 @@ class InteractionApi(Protocol):
 
         ...
 
-    def get_saved(self, interaction_id: UUID) -> SavedInteraction:
+    def get_saved(self, interaction_id: UUID) -> Interaction:
         """Reopen a saved question and its draft.
 
         Args:
@@ -171,7 +171,7 @@ class ApiClient:
 
         return self._parse_response(response, TypeAdapter(AnswerDraft))
 
-    def list_saved(self, limit: int, offset: int) -> list[SavedInteractionSummary]:
+    def list_saved(self, limit: int, offset: int) -> list[InteractionSummary]:
         """Fetch one page of saved questions for the authenticated operator.
 
         Args:
@@ -185,11 +185,9 @@ class ApiClient:
         """
 
         response = self._get("/interactions", {"limit": limit, "offset": offset})
-        return self._parse_response(
-            response, TypeAdapter(list[SavedInteractionSummary])
-        )
+        return self._parse_response(response, TypeAdapter(list[InteractionSummary]))
 
-    def get_saved(self, interaction_id: UUID) -> SavedInteraction:
+    def get_saved(self, interaction_id: UUID) -> Interaction:
         """Fetch the selected question, draft, and evidence by interaction ID.
 
         Args:
@@ -201,7 +199,7 @@ class ApiClient:
         """
 
         response = self._get(f"/interactions/{interaction_id}")
-        return self._parse_response(response, TypeAdapter(SavedInteraction))
+        return self._parse_response(response, TypeAdapter(Interaction))
 
     def _get(self, path: str, params: dict[str, int] | None = None) -> httpx.Response:
         """Issue an authenticated GET to the application API.
