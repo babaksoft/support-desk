@@ -9,15 +9,15 @@ from uuid import UUID
 from sqlalchemy import DateTime, String, Uuid
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from support_desk.infrastructure.db.base import DbBase
+from support_desk.infrastructure.db.base import Base
 
 if TYPE_CHECKING:
     from support_desk.infrastructure.db.models.generation_attempt import (
-        DbGenerationAttempt,
+        GenerationAttemptModel,
     )
 
 
-class DbInteraction(DbBase):
+class InteractionModel(Base):
     """Map one durable product-question interaction.
 
     Attributes:
@@ -61,7 +61,7 @@ class DbInteraction(DbBase):
         comment="Time the interaction becomes eligible for deletion.",
     )
 
-    attempts: Mapped[list[DbGenerationAttempt]] = relationship(
+    attempts: Mapped[list[GenerationAttemptModel]] = relationship(
         back_populates="interaction",
         cascade="all, delete-orphan",
         doc="Generation attempts associated with the interaction.",
