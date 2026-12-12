@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from uuid import UUID
 
-import httpx
+import httpx2
 import pytest
 from pydantic import TypeAdapter
 
@@ -30,7 +30,7 @@ def test_returns_typed_draft(
 
     post = _stub_post(
         monkeypatch,
-        httpx.Response(200, json=draft.model_dump(mode="json")),
+        httpx2.Response(200, json=draft.model_dump(mode="json")),
     )
 
     result = ApiClient("http://api:8000/").ask("How many boards?")
@@ -61,7 +61,7 @@ def test_sends_operator_access_token(
 
     post = _stub_post(
         monkeypatch,
-        httpx.Response(200, json=draft.model_dump(mode="json")),
+        httpx2.Response(200, json=draft.model_dump(mode="json")),
     )
 
     ApiClient(
@@ -82,7 +82,7 @@ def test_reports_safe_api_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 
     _stub_post(
         monkeypatch,
-        httpx.Response(
+        httpx2.Response(
             503,
             json={
                 "code": "generation_unavailable",
@@ -101,12 +101,12 @@ def test_reports_safe_api_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 @pytest.mark.parametrize(
     "response",
     [
-        httpx.Response(200, json={"answer": "missing fields"}),
-        httpx.Response(502, text="provider detail"),
+        httpx2.Response(200, json={"answer": "missing fields"}),
+        httpx2.Response(502, text="provider detail"),
     ],
 )
 def test_rejects_invalid_api_response(
-    monkeypatch: pytest.MonkeyPatch, response: httpx.Response
+    monkeypatch: pytest.MonkeyPatch, response: httpx2.Response
 ) -> None:
     """Reject success and failure payloads outside the API contract.
 
@@ -131,14 +131,14 @@ def test_reports_unavailable_api(monkeypatch: pytest.MonkeyPatch) -> None:
             Pytest attribute patching helper.
     """
 
-    monkeypatch.setattr(httpx, "post", _fail_post)
+    monkeypatch.setattr(httpx2, "post", _fail_post)
 
     with pytest.raises(ApiUnavailable):
         ApiClient("http://api:8000").ask("How many boards?")
 
 
 def _stub_post(
-    monkeypatch: pytest.MonkeyPatch, response: httpx.Response
+    monkeypatch: pytest.MonkeyPatch, response: httpx2.Response
 ) -> list[tuple[str, object, dict[str, str], float]]:
     """Replace the HTTP post call with a recorded response.
 
@@ -160,7 +160,7 @@ def _stub_post(
         json: object,
         headers: dict[str, str],
         timeout: float,
-    ) -> httpx.Response:
+    ) -> httpx2.Response:
         """Record one HTTP request and return the configured response.
 
         Args:
@@ -180,8 +180,8 @@ def _stub_post(
         calls.append((url, json, headers, timeout))
         return response
 
-    typed_post: Callable[..., httpx.Response] = post
-    monkeypatch.setattr(httpx, "post", typed_post)
+    typed_post: Callable[..., httpx2.Response] = post
+    monkeypatch.setattr(httpx2, "post", typed_post)
     return calls
 
 
@@ -191,7 +191,7 @@ def _fail_post(
     json: object,
     headers: dict[str, str],
     timeout: float,
-) -> httpx.Response:
+) -> httpx2.Response:
     """Simulate a failed API connection.
 
     Args:
@@ -205,9 +205,9 @@ def _fail_post(
             Overall HTTP deadline.
 
     Raises:
-        httpx.ConnectError:
+        httpx2.ConnectError:
             The API connection fails.
     """
 
     del url, json, headers, timeout
-    raise httpx.ConnectError("private transport detail")
+    raise httpx2.ConnectError("private transport detail")

@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import pytest
 from agents import ModelBehaviorError, UserError
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from openai import AsyncOpenAI
 from openai.types.responses import Response
 from opentelemetry.proto.collector.trace.v1.trace_service_pb2 import (

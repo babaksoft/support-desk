@@ -3,7 +3,7 @@
 from typing import Protocol
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from support_desk.api.schemas import AnswerRequest
@@ -160,13 +160,13 @@ class ApiClient:
             question=question, submission_id=submission_id or uuid4()
         )
         try:
-            response = httpx.post(
+            response = httpx2.post(
                 f"{self.base_url}/questions",
                 json=request.model_dump(mode="json"),
                 headers=self._authorization_headers(),
                 timeout=self.timeout_seconds,
             )
-        except httpx.RequestError as exc:
+        except httpx2.RequestError as exc:
             raise ApiUnavailable from exc
 
         return self._parse_response(response, TypeAdapter(AnswerDraft))
@@ -201,7 +201,7 @@ class ApiClient:
         response = self._get(f"/interactions/{interaction_id}")
         return self._parse_response(response, TypeAdapter(Interaction))
 
-    def _get(self, path: str, params: dict[str, int] | None = None) -> httpx.Response:
+    def _get(self, path: str, params: dict[str, int] | None = None) -> httpx2.Response:
         """Issue an authenticated GET to the application API.
 
         Args:
@@ -219,17 +219,17 @@ class ApiClient:
         """
 
         try:
-            return httpx.get(
+            return httpx2.get(
                 f"{self.base_url}{path}",
                 params=params,
                 headers=self._authorization_headers(),
                 timeout=min(self.timeout_seconds, 5),
             )
-        except httpx.RequestError as exc:
+        except httpx2.RequestError as exc:
             raise ApiUnavailable from exc
 
     def _parse_response[Result](
-        self, response: httpx.Response, adapter: TypeAdapter[Result]
+        self, response: httpx2.Response, adapter: TypeAdapter[Result]
     ) -> Result:
         """Parse the declared success or safe failure contract.
 
@@ -267,7 +267,7 @@ class ApiClient:
         return {"Authorization": f"Bearer {self.access_token}"}
 
     @staticmethod
-    def _raise_api_failure(response: httpx.Response) -> None:
+    def _raise_api_failure(response: httpx2.Response) -> None:
         """Raise a typed failure from an unsuccessful response.
 
         Args:
