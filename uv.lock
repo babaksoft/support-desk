@@ -3710,7 +3710,6 @@ source = { editable = "." }
 dependencies = [
     { name = "alembic" },
     { name = "fastapi" },
-    { name = "httpx" },
     { name = "httpx2" },
     { name = "openai" },
     { name = "openai-agents" },
@@ -3746,7 +3745,6 @@ eval = [
 requires-dist = [
     { name = "alembic", specifier = ">=1.17,<2" },
     { name = "fastapi", specifier = ">=0.162.2" },
-    { name = "httpx", specifier = ">=0.28.1" },
     { name = "httpx2", specifier = ">=2.16,<3" },
     { name = "openai", specifier = ">=3.46.0" },
     { name = "openai-agents", specifier = ">=0.24.0" },

@@ -13,11 +13,11 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from support_desk.infrastructure.db.base import DbBase
-from support_desk.infrastructure.db.models.interaction import DbInteraction
+from support_desk.infrastructure.db.base import Base
+from support_desk.infrastructure.db.models.interaction import InteractionModel
 
 
-class DbGenerationAttempt(DbBase):
+class GenerationAttemptModel(Base):
     """Map one model generation attempt and its safe terminal outcome.
 
     Attributes:
@@ -125,18 +125,18 @@ class DbGenerationAttempt(DbBase):
         comment="Time the terminal attempt outcome was stored.",
     )
 
-    interaction: Mapped[DbInteraction] = relationship(
+    interaction: Mapped[InteractionModel] = relationship(
         back_populates="attempts",
         doc="Interaction receiving this generation attempt.",
     )
-    evidence: Mapped[list["DbAttemptEvidence"]] = relationship(
+    evidence: Mapped[list["AttemptEvidenceModel"]] = relationship(
         back_populates="attempt",
         cascade="all, delete-orphan",
         doc="Versioned evidence attached to the successful draft.",
     )
 
 
-class DbAttemptEvidence(DbBase):
+class AttemptEvidenceModel(Base):
     """Map one versioned evidence reference used by a successful attempt.
 
     Attributes:
@@ -167,7 +167,7 @@ class DbAttemptEvidence(DbBase):
         comment="Authored source revision.",
     )
 
-    attempt: Mapped[DbGenerationAttempt] = relationship(
+    attempt: Mapped[GenerationAttemptModel] = relationship(
         back_populates="evidence",
         doc="Successful attempt using the evidence.",
     )

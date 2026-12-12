@@ -1,6 +1,7 @@
 # ADR 0005: Persist generation attempts around model calls
 
 **Status:** Accepted
+**Date:** 2026-11-19
 
 ## Context
 
@@ -21,10 +22,17 @@ UUID and names one eligible failed attempt. Store successful draft and evidence
 provenance, but store only a stable category for failures rather than provider exception
 details. Interactions become deletion-eligible 30 days after initial acceptance.
 
-## Rationale
+## Consequences
 
-Separate transactions preserve evidence that work started while avoiding long-lived
-locks and connections around external inference. Explicit idempotency and retry links
-make repeated billable work distinguishable and recoverable. Safe failure categories
-support operations without retaining provider or credential details, and a fixed
-retention deadline gives cleanup a deterministic application-owned boundary.
+Separate transactions preserve evidence that work started and release database locks
+and connections during inference. A process interruption can leave an attempt in the
+started state. Idempotency and retry links distinguish repeated billable work. Safe
+failure categories support operations while limiting stored diagnostics, and the
+fixed retention deadline gives cleanup a deterministic eligibility rule.
+
+## Alternatives considered
+
+- **One transaction spanning the model call** would hold database resources during
+  unpredictable provider latency and could roll back evidence that generation began.
+- **Writing only after generation** would leave no attempt record if the process
+  stopped after submitting work to the provider and before recording the outcome.

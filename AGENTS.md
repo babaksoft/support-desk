@@ -53,8 +53,11 @@ Use PostgreSQL, SQLAlchemy, and Alembic. Add pgvector with retrieval. Review eac
 generated migration and test upgrade paths against a disposable PostgreSQL
 database. Never edit an applied migration. Match authored-field validation limits
 to sensible bounded string columns, preferably multiples of 16. Give every mapped
-column and relationship a concise doc description. Prefix database repository
-implementations with Db; leave domain protocol names unprefixed.
+column and relationship a concise doc description. Name SQLAlchemy mapped classes
+with a `Model` suffix and name the declarative base `Base`. Give each domain repository
+contract its own database adapter. Prefix database repository implementations with `Db`,
+leave domain protocol names unprefixed, and omit the `_repository` suffix from module
+names under `db/repositories/`.
 
 ## Style
 

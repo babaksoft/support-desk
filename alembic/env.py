@@ -8,7 +8,7 @@ from alembic import context
 from sqlalchemy import Connection, pool, text
 from sqlalchemy.ext.asyncio import async_engine_from_config
 
-from support_desk.infrastructure.db.models import DbBase
+from support_desk.infrastructure.db.models import Base
 
 config = context.config
 if config.config_file_name is not None:
@@ -18,7 +18,7 @@ database_url = os.environ.get("DATABASE_URL")
 if database_url:
     config.set_main_option("sqlalchemy.url", database_url.replace("%", "%%"))
 
-target_metadata = DbBase.metadata
+target_metadata = Base.metadata
 
 # Keep the lock key stable across release images that may start together.
 MIGRATION_LOCK_ID = 856643064340484381

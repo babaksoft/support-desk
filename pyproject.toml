@@ -8,7 +8,6 @@ requires-python = ">=3.12"
 dependencies = [
     "alembic>=1.17,<2",
     "fastapi>=0.162.2",
-    "httpx>=0.28.1",
     "httpx2>=2.16,<3",
     "openai>=3.46.0",
     "openai-agents>=0.24.0",

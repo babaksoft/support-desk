@@ -35,6 +35,7 @@ from support_desk.infrastructure import (
 )
 from support_desk.infrastructure.db import (
     DbGenerationRepository,
+    DbInteractionRepository,
     create_database_engine,
     create_session_factory,
 )
@@ -258,8 +259,10 @@ def build_app() -> FastAPI:
     if database_url:
         engine = create_database_engine(database_url)
         resources.append(_manage_database_engine(engine))
-        repository = DbGenerationRepository(create_session_factory(engine))
-        saved_interactions = SavedInteractionService(repository)
+        session_factory = create_session_factory(engine)
+        saved_interactions = SavedInteractionService(
+            DbInteractionRepository(session_factory)
+        )
 
     provider = create_phoenix_provider(endpoint) if endpoint else None
     tracer = provider.get_tracer("support_desk") if provider else None
@@ -273,7 +276,7 @@ def build_app() -> FastAPI:
         resources.append(client)
         service = AnswerService(
             AgentsAnswerGenerator(client, settings.model, tracer, metrics),
-            repository,
+            DbGenerationRepository(session_factory),
             settings.model,
         )
 

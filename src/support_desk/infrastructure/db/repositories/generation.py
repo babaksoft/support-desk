@@ -1,4 +1,4 @@
-"""Implement PostgreSQL repositories for generation persistence."""
+"""Persist generation attempts in PostgreSQL."""
 
 from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
@@ -15,14 +15,13 @@ from support_desk.domain import (
     GenerationAdmission,
     GenerationRequest,
     InvalidGenerationRetry,
-    SavedInteraction,
-    SavedInteractionSummary,
 )
 from support_desk.infrastructure.db.models import (
-    DbAttemptEvidence,
-    DbGenerationAttempt,
-    DbInteraction,
+    AttemptEvidenceModel,
+    GenerationAttemptModel,
+    InteractionModel,
 )
+from support_desk.infrastructure.db.repositories.draft import to_answer_draft
 
 INTERACTION_RETENTION_DAYS = 30
 _RETRYABLE_OUTCOMES = {
@@ -34,7 +33,7 @@ _TERMINAL_OUTCOMES = _RETRYABLE_OUTCOMES | {AttemptOutcome.SUCCEEDED}
 
 
 class DbGenerationRepository:
-    """Persist support interactions through independent short transactions."""
+    """Persist generation attempts and their interactions in short transactions."""
 
     def __init__(self, session_factory: async_sessionmaker[AsyncSession]) -> None:
         """Store the asynchronous session factory.
@@ -73,8 +72,8 @@ class DbGenerationRepository:
 
                 if request.retry_of_attempt_id is not None:
                     duplicate_retry = await session.scalar(
-                        select(DbGenerationAttempt.id).where(
-                            DbGenerationAttempt.retry_of_attempt_id
+                        select(GenerationAttemptModel.id).where(
+                            GenerationAttemptModel.retry_of_attempt_id
                             == request.retry_of_attempt_id
                         )
                     )
@@ -122,89 +121,12 @@ class DbGenerationRepository:
                 attempt.answer = draft.answer
                 attempt.review_status = draft.review_status
                 attempt.evidence = [
-                    DbAttemptEvidence(
+                    AttemptEvidenceModel(
                         source_id=evidence.source_id.value,
                         source_version=evidence.version,
                     )
                     for evidence in draft.evidence
                 ]
-
-    async def list_saved(
-        self, operator_subject: str, limit: int, offset: int
-    ) -> list[SavedInteractionSummary]:
-        """List questions with a completed draft for one authenticated owner.
-
-        Args:
-            operator_subject:
-                Authenticated owner of the saved interactions.
-            limit:
-                Maximum number of summaries to return.
-            offset:
-                Number of summaries to skip.
-
-        Returns:
-            Saved questions in reverse acceptance order.
-        """
-
-        statement = (
-            select(DbInteraction.id, DbInteraction.question, DbInteraction.created_at)
-            .where(
-                DbInteraction.operator_subject == operator_subject,
-                DbInteraction.attempts.any(
-                    DbGenerationAttempt.outcome == AttemptOutcome.SUCCEEDED.value
-                ),
-            )
-            .order_by(DbInteraction.created_at.desc(), DbInteraction.id.desc())
-            .limit(limit)
-            .offset(offset)
-        )
-        async with self._session_factory() as session:
-            rows = await session.execute(statement)
-            return [
-                SavedInteractionSummary(
-                    id=interaction_id, question=question, created_at=created_at
-                )
-                for interaction_id, question, created_at in rows
-            ]
-
-    async def get_saved(
-        self, operator_subject: str, interaction_id: UUID
-    ) -> SavedInteraction | None:
-        """Load a completed draft and evidence for its authenticated owner.
-
-        Args:
-            operator_subject:
-                Authenticated owner of the saved interaction.
-            interaction_id:
-                Stable support-interaction identity.
-
-        Returns:
-            Matching saved interaction if visible to the owner.
-        """
-
-        statement = (
-            select(DbGenerationAttempt)
-            .join(DbGenerationAttempt.interaction)
-            .where(
-                DbInteraction.id == interaction_id,
-                DbInteraction.operator_subject == operator_subject,
-                DbGenerationAttempt.outcome == AttemptOutcome.SUCCEEDED.value,
-            )
-            .options(
-                selectinload(DbGenerationAttempt.evidence),
-                selectinload(DbGenerationAttempt.interaction),
-            )
-        )
-        async with self._session_factory() as session:
-            attempt = await session.scalar(statement)
-            if attempt is None:
-                return None
-            return SavedInteraction(
-                id=attempt.interaction.id,
-                question=attempt.interaction.question,
-                created_at=attempt.interaction.created_at,
-                draft=self._to_draft(attempt),
-            )
 
     async def purge_expired(self, before: datetime) -> int:
         """Delete interactions whose retention deadline has passed.
@@ -226,7 +148,7 @@ class DbGenerationRepository:
 
         async with self._session_factory.begin() as session:
             result = await session.execute(
-                delete(DbInteraction).where(DbInteraction.expires_at <= before)
+                delete(InteractionModel).where(InteractionModel.expires_at <= before)
             )
 
         return result.rowcount  # type: ignore[attr-defined, no-any-return]
@@ -251,7 +173,7 @@ class DbGenerationRepository:
 
             now = datetime.now(UTC)
             if request.retry_of_attempt_id is None:
-                interaction = DbInteraction(
+                interaction = InteractionModel(
                     id=uuid4(),
                     operator_subject=request.operator_subject,
                     question=request.question,
@@ -265,8 +187,8 @@ class DbGenerationRepository:
                     raise InvalidGenerationRetry
 
                 duplicate_retry = await session.scalar(
-                    select(DbGenerationAttempt.id).where(
-                        DbGenerationAttempt.retry_of_attempt_id
+                    select(GenerationAttemptModel.id).where(
+                        GenerationAttemptModel.retry_of_attempt_id
                         == request.retry_of_attempt_id
                     )
                 )
@@ -275,7 +197,7 @@ class DbGenerationRepository:
 
                 interaction = retried.interaction
 
-            attempt = DbGenerationAttempt(
+            attempt = GenerationAttemptModel(
                 id=uuid4(),
                 interaction=interaction,
                 submission_id=request.submission_id,
@@ -298,7 +220,7 @@ class DbGenerationRepository:
 
     async def _get_by_submission(
         self, session: AsyncSession, submission_id: UUID
-    ) -> DbGenerationAttempt | None:
+    ) -> GenerationAttemptModel | None:
         """Load an attempt and replayable draft by submission identity.
 
         Args:
@@ -312,17 +234,17 @@ class DbGenerationRepository:
         """
 
         return await session.scalar(
-            select(DbGenerationAttempt)
-            .where(DbGenerationAttempt.submission_id == submission_id)
+            select(GenerationAttemptModel)
+            .where(GenerationAttemptModel.submission_id == submission_id)
             .options(
-                selectinload(DbGenerationAttempt.evidence),
-                selectinload(DbGenerationAttempt.interaction),
+                selectinload(GenerationAttemptModel.evidence),
+                selectinload(GenerationAttemptModel.interaction),
             )
         )
 
     async def _get_attempt(
         self, session: AsyncSession, attempt_id: UUID
-    ) -> DbGenerationAttempt | None:
+    ) -> GenerationAttemptModel | None:
         """Load an attempt with its interaction and evidence.
 
         Args:
@@ -336,16 +258,16 @@ class DbGenerationRepository:
         """
 
         return await session.scalar(
-            select(DbGenerationAttempt)
-            .where(DbGenerationAttempt.id == attempt_id)
+            select(GenerationAttemptModel)
+            .where(GenerationAttemptModel.id == attempt_id)
             .options(
-                selectinload(DbGenerationAttempt.evidence),
-                selectinload(DbGenerationAttempt.interaction),
+                selectinload(GenerationAttemptModel.evidence),
+                selectinload(GenerationAttemptModel.interaction),
             )
         )
 
     def _replay(
-        self, attempt: DbGenerationAttempt, request: GenerationRequest
+        self, attempt: GenerationAttemptModel, request: GenerationRequest
     ) -> GenerationAdmission:
         """Validate and translate an existing idempotent submission.
 
@@ -371,7 +293,9 @@ class DbGenerationRepository:
             raise DuplicateSubmissionConflict
 
         outcome = AttemptOutcome(attempt.outcome)
-        draft = self._to_draft(attempt) if outcome is AttemptOutcome.SUCCEEDED else None
+        draft = (
+            to_answer_draft(attempt) if outcome is AttemptOutcome.SUCCEEDED else None
+        )
         return GenerationAdmission(
             attempt_id=attempt.id,
             outcome=outcome,
@@ -380,7 +304,7 @@ class DbGenerationRepository:
         )
 
     def _eligible_retry(
-        self, attempt: DbGenerationAttempt, request: GenerationRequest
+        self, attempt: GenerationAttemptModel, request: GenerationRequest
     ) -> bool:
         """Check retry ownership, input, and terminal outcome.
 
@@ -398,42 +322,4 @@ class DbGenerationRepository:
             attempt.interaction.operator_subject == request.operator_subject
             and attempt.interaction.question == request.question
             and AttemptOutcome(attempt.outcome) in _RETRYABLE_OUTCOMES
-        )
-
-    def _to_draft(self, attempt: DbGenerationAttempt) -> AnswerDraft:
-        """Reconstruct a successful draft from normalized records.
-
-        Args:
-            attempt:
-                Successful persisted attempt.
-
-        Returns:
-            Validated domain draft.
-
-        Raises:
-            RuntimeError:
-                Required successful values are absent.
-        """
-
-        if (
-            attempt.answer_status is None
-            or attempt.answer is None
-            or attempt.review_status is None
-        ):
-            raise RuntimeError("Successful generation attempt is incomplete.")
-
-        # Older abstentions may have stored citations from the sources inspected.
-        evidence = []
-        if attempt.answer_status == "answered":
-            evidence = [
-                {"source_id": item.source_id, "version": item.source_version}
-                for item in attempt.evidence
-            ]
-        return AnswerDraft.model_validate(
-            {
-                "status": attempt.answer_status,
-                "answer": attempt.answer,
-                "review_status": attempt.review_status,
-                "evidence": evidence,
-            }
         )

@@ -3,5 +3,5 @@
 from sqlalchemy.orm import DeclarativeBase
 
 
-class DbBase(DeclarativeBase):
+class Base(DeclarativeBase):
     """Provide metadata for application-owned database mappings."""

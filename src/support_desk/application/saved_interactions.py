@@ -5,16 +5,16 @@ from uuid import UUID
 from support_desk.application.errors import InteractionStorageUnavailable
 from support_desk.domain import (
     AuthenticatedActor,
-    SavedInteraction,
-    SavedInteractionRepository,
-    SavedInteractionSummary,
+    Interaction,
+    InteractionRepository,
+    InteractionSummary,
 )
 
 
 class SavedInteractionService:
     """Scope saved interaction reads to the authenticated actor's subject."""
 
-    def __init__(self, repository: SavedInteractionRepository) -> None:
+    def __init__(self, repository: InteractionRepository) -> None:
         """Initialize access to saved interactions.
 
         Args:
@@ -26,7 +26,7 @@ class SavedInteractionService:
 
     async def list_saved(
         self, actor: AuthenticatedActor, limit: int, offset: int
-    ) -> list[SavedInteractionSummary]:
+    ) -> list[InteractionSummary]:
         """List the operator's saved questions.
 
         Args:
@@ -52,7 +52,7 @@ class SavedInteractionService:
 
     async def get_saved(
         self, actor: AuthenticatedActor, interaction_id: UUID
-    ) -> SavedInteraction | None:
+    ) -> Interaction | None:
         """Reopen one of the operator's saved drafts.
 
         Args:

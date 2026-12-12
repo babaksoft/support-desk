@@ -6,7 +6,7 @@ import streamlit as st
 from pydantic import Field, HttpUrl
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from support_desk.ui import HttpQuestionClient, render_app
+from support_desk.ui import ApiClient, render_app
 
 
 class UiSettings(BaseSettings):
@@ -46,7 +46,8 @@ def main() -> None:
 
     settings = UiSettings()
     if settings.authentication_mode == "local":
-        render_app(HttpQuestionClient(str(settings.api_url)))
+        client = ApiClient(str(settings.api_url))
+        render_app(client, client)
         return
 
     if not st.user.is_logged_in:
@@ -58,10 +59,8 @@ def main() -> None:
         _render_missing_access_token()
         return
 
-    render_app(
-        HttpQuestionClient(str(settings.api_url), access_token=access_token),
-        operator_email=_operator_email(),
-    )
+    client = ApiClient(str(settings.api_url), access_token=access_token)
+    render_app(client, client, operator_email=_operator_email())
 
 
 def _render_login() -> None:

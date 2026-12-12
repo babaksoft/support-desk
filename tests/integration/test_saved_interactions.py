@@ -5,7 +5,7 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
-from httpx import ASGITransport, AsyncClient
+from httpx2 import ASGITransport, AsyncClient
 from requests import ConnectionError
 from sqlalchemy import text
 
@@ -27,6 +27,7 @@ from support_desk.infrastructure import (
 )
 from support_desk.infrastructure.db import (
     DbGenerationRepository,
+    DbInteractionRepository,
     create_database_engine,
     create_session_factory,
 )
@@ -59,17 +60,21 @@ async def test_reopens_one_saved_draft_after_api_replacement(
     generator = AsyncMock(spec=AnswerGenerator)
     generator.generate.side_effect = [draft, RuntimeError(provider_failure)]
     save_engine = create_database_engine(migrated_database)
-    repository = DbGenerationRepository(create_session_factory(save_engine))
+    session_factory = create_session_factory(save_engine)
     submission = {
         "question": "How many boards can a Free workspace have?",
         "submission_id": str(uuid4()),
     }
     provider = create_phoenix_provider("http://127.0.0.1:6006/v1/traces")
     app = create_app(
-        AnswerService(generator, repository, "synthetic-model"),
+        AnswerService(
+            generator, DbGenerationRepository(session_factory), "synthetic-model"
+        ),
         managed_resources=(manage_tracing(provider),),
         authenticator=LocalOperatorAuthenticator("operators"),
-        saved_interactions=SavedInteractionService(repository),
+        saved_interactions=SavedInteractionService(
+            DbInteractionRepository(session_factory)
+        ),
     )
     app.add_middleware(
         QuestionTracingMiddleware, tracer=provider.get_tracer("support_desk")

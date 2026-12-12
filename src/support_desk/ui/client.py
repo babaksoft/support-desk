@@ -1,13 +1,13 @@
-"""Call the question API through typed request and response values."""
+"""Call the Support Desk API through typed request and response values."""
 
 from typing import Protocol
 from uuid import UUID, uuid4
 
-import httpx
+import httpx2
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
 
 from support_desk.api.schemas import AnswerRequest
-from support_desk.domain import AnswerDraft, SavedInteraction, SavedInteractionSummary
+from support_desk.domain import AnswerDraft, Interaction, InteractionSummary
 
 
 class QuestionApi(Protocol):
@@ -26,9 +26,9 @@ class QuestionApi(Protocol):
             Unreviewed answer draft from the API.
 
         Raises:
-            ApiQuestionFailure:
+            ApiClientFailure:
                 The API rejected or could not generate the draft.
-            QuestionApiUnavailable:
+            ApiUnavailable:
                 The API could not be reached before the client deadline.
             InvalidApiResponse:
                 The API response violated its declared contract.
@@ -36,7 +36,11 @@ class QuestionApi(Protocol):
 
         ...
 
-    def list_saved(self, limit: int, offset: int) -> list[SavedInteractionSummary]:
+
+class InteractionApi(Protocol):
+    """Read the authenticated operator's saved interactions."""
+
+    def list_saved(self, limit: int, offset: int) -> list[InteractionSummary]:
         """List saved product questions from the authenticated operator's history.
 
         Args:
@@ -51,7 +55,7 @@ class QuestionApi(Protocol):
 
         ...
 
-    def get_saved(self, interaction_id: UUID) -> SavedInteraction:
+    def get_saved(self, interaction_id: UUID) -> Interaction:
         """Reopen a saved question and its draft.
 
         Args:
@@ -65,8 +69,8 @@ class QuestionApi(Protocol):
         ...
 
 
-class ApiQuestionFailure(Exception):
-    """Report an operator-safe failure returned by the question API.
+class ApiClientFailure(Exception):
+    """Report an operator-safe failure returned by the API.
 
     Attributes:
         code:
@@ -90,16 +94,16 @@ class ApiQuestionFailure(Exception):
         self.message = message
 
 
-class QuestionApiUnavailable(Exception):
-    """Report that the question API could not be reached."""
+class ApiUnavailable(Exception):
+    """Report that the API could not be reached."""
 
 
 class InvalidApiResponse(Exception):
-    """Report that the question API broke its response contract."""
+    """Report that the API broke its response contract."""
 
 
-class HttpQuestionClient:
-    """Submit questions to FastAPI over bounded HTTP.
+class ApiClient:
+    """Submit questions and read saved interactions through FastAPI.
 
     Attributes:
         base_url:
@@ -116,7 +120,7 @@ class HttpQuestionClient:
         timeout_seconds: float = 50.0,
         access_token: str | None = None,
     ) -> None:
-        """Initialize the HTTP question client.
+        """Initialize the Support Desk API client.
 
         Args:
             base_url:
@@ -144,9 +148,9 @@ class HttpQuestionClient:
             Unreviewed answer draft from the API.
 
         Raises:
-            ApiQuestionFailure:
+            ApiClientFailure:
                 The API returned a declared safe failure.
-            QuestionApiUnavailable:
+            ApiUnavailable:
                 The API could not be reached before the client deadline.
             InvalidApiResponse:
                 The API response violated its declared contract.
@@ -156,18 +160,18 @@ class HttpQuestionClient:
             question=question, submission_id=submission_id or uuid4()
         )
         try:
-            response = httpx.post(
+            response = httpx2.post(
                 f"{self.base_url}/questions",
                 json=request.model_dump(mode="json"),
                 headers=self._authorization_headers(),
                 timeout=self.timeout_seconds,
             )
-        except httpx.RequestError as exc:
-            raise QuestionApiUnavailable from exc
+        except httpx2.RequestError as exc:
+            raise ApiUnavailable from exc
 
         return self._parse_response(response, TypeAdapter(AnswerDraft))
 
-    def list_saved(self, limit: int, offset: int) -> list[SavedInteractionSummary]:
+    def list_saved(self, limit: int, offset: int) -> list[InteractionSummary]:
         """Fetch one page of saved questions for the authenticated operator.
 
         Args:
@@ -181,11 +185,9 @@ class HttpQuestionClient:
         """
 
         response = self._get("/interactions", {"limit": limit, "offset": offset})
-        return self._parse_response(
-            response, TypeAdapter(list[SavedInteractionSummary])
-        )
+        return self._parse_response(response, TypeAdapter(list[InteractionSummary]))
 
-    def get_saved(self, interaction_id: UUID) -> SavedInteraction:
+    def get_saved(self, interaction_id: UUID) -> Interaction:
         """Fetch the selected question, draft, and evidence by interaction ID.
 
         Args:
@@ -197,9 +199,9 @@ class HttpQuestionClient:
         """
 
         response = self._get(f"/interactions/{interaction_id}")
-        return self._parse_response(response, TypeAdapter(SavedInteraction))
+        return self._parse_response(response, TypeAdapter(Interaction))
 
-    def _get(self, path: str, params: dict[str, int] | None = None) -> httpx.Response:
+    def _get(self, path: str, params: dict[str, int] | None = None) -> httpx2.Response:
         """Issue an authenticated GET to the application API.
 
         Args:
@@ -212,22 +214,22 @@ class HttpQuestionClient:
             HTTP response from the API.
 
         Raises:
-            QuestionApiUnavailable:
+            ApiUnavailable:
                 The API could not be reached before the client deadline.
         """
 
         try:
-            return httpx.get(
+            return httpx2.get(
                 f"{self.base_url}{path}",
                 params=params,
                 headers=self._authorization_headers(),
                 timeout=min(self.timeout_seconds, 5),
             )
-        except httpx.RequestError as exc:
-            raise QuestionApiUnavailable from exc
+        except httpx2.RequestError as exc:
+            raise ApiUnavailable from exc
 
     def _parse_response[Result](
-        self, response: httpx.Response, adapter: TypeAdapter[Result]
+        self, response: httpx2.Response, adapter: TypeAdapter[Result]
     ) -> Result:
         """Parse the declared success or safe failure contract.
 
@@ -265,7 +267,7 @@ class HttpQuestionClient:
         return {"Authorization": f"Bearer {self.access_token}"}
 
     @staticmethod
-    def _raise_api_failure(response: httpx.Response) -> None:
+    def _raise_api_failure(response: httpx2.Response) -> None:
         """Raise a typed failure from an unsuccessful response.
 
         Args:
@@ -273,7 +275,7 @@ class HttpQuestionClient:
                 Unsuccessful API response.
 
         Raises:
-            ApiQuestionFailure:
+            ApiClientFailure:
                 The response contains a declared safe failure.
             InvalidApiResponse:
                 The response does not contain a declared safe failure.
@@ -284,7 +286,7 @@ class HttpQuestionClient:
         except (ValueError, ValidationError) as exc:
             raise InvalidApiResponse from exc
 
-        raise ApiQuestionFailure(failure.code, failure.message)
+        raise ApiClientFailure(failure.code, failure.message)
 
 
 class _ErrorPayload(BaseModel):

@@ -11,8 +11,8 @@ from support_desk.api.schemas import ErrorResponse
 from support_desk.application import SavedInteractionService
 from support_desk.domain import (
     AuthenticatedActor,
-    SavedInteraction,
-    SavedInteractionSummary,
+    Interaction,
+    InteractionSummary,
 )
 
 router = APIRouter(
@@ -29,7 +29,7 @@ async def list_saved(
     service: Annotated[SavedInteractionService, Depends(require_saved_interactions)],
     limit: Annotated[int, Query(ge=1, le=50)] = 20,
     offset: Annotated[int, Query(ge=0, le=2147483647)] = 0,
-) -> list[SavedInteractionSummary]:
+) -> list[InteractionSummary]:
     """List saved product questions from the authenticated operator's history.
 
     Args:
@@ -58,7 +58,7 @@ async def get_saved(
     response: Response,
     operator: Annotated[AuthenticatedActor, Depends(require_operator)],
     service: Annotated[SavedInteractionService, Depends(require_saved_interactions)],
-) -> SavedInteraction:
+) -> Interaction:
     """Reopen a saved product question and draft.
 
     Args:
