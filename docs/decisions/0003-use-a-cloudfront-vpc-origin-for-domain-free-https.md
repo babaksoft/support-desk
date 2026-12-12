@@ -1,6 +1,7 @@
 # ADR 0003: Use a CloudFront VPC origin for domain-free HTTPS
 
 **Status:** Superseded by [ADR 0006](0006-serve-the-application-through-a-public-https-load-balancer.md)
+**Date:** 2026-11-11
 
 ## Context
 
@@ -31,10 +32,19 @@ destination. Do not provision RDS in Slice 1.3. Keep the deployment temporary,
 monitor the agreed USD 10 account budget, and tear down application resources after
 smoke and rollback verification.
 
-## Rationale
+## Consequences
 
 CloudFront supplies a trusted AWS-generated HTTPS URL suitable for Cognito callbacks.
 The VPC origin avoids exposing the load balancer and keeps origin traffic private.
-A public task IP is a deliberate low-cost compromise for outbound model and AWS API
-access; security groups prevent unsolicited inbound traffic. Deferring RDS preserves
-the slice boundary and budget while fixing the later durable storage destination.
+A public task IP provides low-cost outbound access to model and AWS APIs. Security
+groups prevent unsolicited inbound traffic. The single task limits availability,
+and deferring RDS leaves durable cloud storage for a later slice.
+
+## Alternatives considered
+
+- **Direct HTTPS on a public load balancer** needed a registered hostname for a
+  matching certificate. That was outside the original deployment scope.
+- **Private application subnets with a NAT gateway** would add recurring cost for
+  the task's outbound traffic during the USD 10 experiment.
+- **Provisioning RDS in Slice 1.3** would expand the slice and consume budget before
+  durable persistence was needed.

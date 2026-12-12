@@ -1,6 +1,7 @@
 # ADR 0004: Use the existing management account for the learning deployment
 
 **Status:** Accepted
+**Date:** 2026-11-11
 
 ## Context
 
@@ -20,10 +21,14 @@ Prefix resource names with `support-desk` and tag applicable resources with
 review each Terraform plan, and tear down temporary application resources after live
 verification.
 
-## Rationale
+## Consequences
 
-This choice avoids additional account onboarding while retaining short-lived human
-credentials and explicit workload roles. It accepts a larger blast radius and the
-absence of organization policy isolation in the management account. It is suitable
-for this bounded learning deployment and is not the target pattern for a production
-workload.
+The learning deployment can proceed using short-lived human credentials and explicit
+workload roles. Operating in the management account increases the blast radius and
+forgoes organization policy isolation. The exception applies only to this bounded
+learning deployment.
+
+## Alternatives considered
+
+- **A separate AWS Organizations member account** would provide stronger isolation,
+  but account onboarding was outside the setup scope for this temporary experiment.
