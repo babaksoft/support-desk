@@ -7,21 +7,28 @@ import streamlit as st
 
 from support_desk.domain import AnswerDraft, SavedInteractionSummary
 from support_desk.ui.client import (
-    ApiQuestionFailure,
+    ApiClientFailure,
+    ApiUnavailable,
+    InteractionApi,
     InvalidApiResponse,
     QuestionApi,
-    QuestionApiUnavailable,
 )
 
 _HISTORY_PAGE_SIZE = 20
 
 
-def render_app(client: QuestionApi, operator_email: str | None = None) -> None:
-    """Render the question form and latest unreviewed draft.
+def render_app(
+    question_api: QuestionApi,
+    interaction_api: InteractionApi,
+    operator_email: str | None = None,
+) -> None:
+    """Render the question form and saved drafts.
 
     Args:
-        client:
-            Typed question API client.
+        question_api:
+            API for generating drafts.
+        interaction_api:
+            API for browsing and reopening saved drafts.
         operator_email:
             Authenticated operator email shown for session awareness.
     """
@@ -41,9 +48,9 @@ def render_app(client: QuestionApi, operator_email: str | None = None) -> None:
         label_visibility="collapsed",
     )
     if view == "Saved drafts":
-        _render_saved_drafts(client)
+        _render_saved_drafts(interaction_api)
     else:
-        _render_question_form(client)
+        _render_question_form(question_api)
 
 
 def _render_question_form(client: QuestionApi) -> None:
@@ -76,7 +83,7 @@ def _render_question_form(client: QuestionApi) -> None:
     try:
         with st.spinner("Generating an evidence-based draft…"):
             draft = client.ask(question, st.session_state.submission_id)
-    except ApiQuestionFailure as exc:
+    except ApiClientFailure as exc:
         if exc.code in {
             "generation_failed",
             "generation_timed_out",
@@ -85,7 +92,7 @@ def _render_question_form(client: QuestionApi) -> None:
             st.session_state.pop("submitted_question", None)
         st.error(exc.message)
         return
-    except (QuestionApiUnavailable, InvalidApiResponse) as exc:
+    except (ApiUnavailable, InvalidApiResponse) as exc:
         _render_api_error(exc)
         return
 
@@ -93,12 +100,12 @@ def _render_question_form(client: QuestionApi) -> None:
     _render_draft(draft)
 
 
-def _render_saved_drafts(client: QuestionApi) -> None:
+def _render_saved_drafts(client: InteractionApi) -> None:
     """Browse pages of saved questions and reopen a selected draft.
 
     Args:
         client:
-            Typed question API client.
+            Typed interaction API client.
     """
 
     offset: int = st.session_state.get("saved_offset", 0)
@@ -110,7 +117,7 @@ def _render_saved_drafts(client: QuestionApi) -> None:
             st.subheader("Product question")
             st.text(saved.question)
             _render_draft(saved.draft)
-    except (ApiQuestionFailure, QuestionApiUnavailable, InvalidApiResponse) as exc:
+    except (ApiClientFailure, ApiUnavailable, InvalidApiResponse) as exc:
         _render_api_error(exc)
 
 
@@ -172,18 +179,18 @@ def _saved_question_label(summary: SavedInteractionSummary) -> str:
 
 
 def _render_api_error(
-    error: ApiQuestionFailure | QuestionApiUnavailable | InvalidApiResponse,
+    error: ApiClientFailure | ApiUnavailable | InvalidApiResponse,
 ) -> None:
-    """Display a safe failure from the question API.
+    """Display a safe API failure.
 
     Args:
         error:
             Typed client failure.
     """
 
-    if isinstance(error, ApiQuestionFailure):
+    if isinstance(error, ApiClientFailure):
         st.error(error.message)
-    elif isinstance(error, QuestionApiUnavailable):
+    elif isinstance(error, ApiUnavailable):
         st.error("The Support Desk API is unavailable. Check it and try again.")
     else:
         st.error("The Support Desk API returned an unexpected response.")

@@ -1,4 +1,4 @@
-"""Verify the typed FastAPI question client."""
+"""Verify the typed Support Desk API client."""
 
 from collections.abc import Callable
 from uuid import UUID
@@ -9,10 +9,10 @@ from pydantic import TypeAdapter
 
 from support_desk.domain import AnswerDraft
 from support_desk.ui import (
-    ApiQuestionFailure,
-    HttpQuestionClient,
+    ApiClient,
+    ApiClientFailure,
+    ApiUnavailable,
     InvalidApiResponse,
-    QuestionApiUnavailable,
 )
 
 
@@ -33,7 +33,7 @@ def test_returns_typed_draft(
         httpx.Response(200, json=draft.model_dump(mode="json")),
     )
 
-    result = HttpQuestionClient("http://api:8000/").ask("How many boards?")
+    result = ApiClient("http://api:8000/").ask("How many boards?")
 
     assert result == draft
     assert len(post) == 1
@@ -64,7 +64,7 @@ def test_sends_operator_access_token(
         httpx.Response(200, json=draft.model_dump(mode="json")),
     )
 
-    HttpQuestionClient(
+    ApiClient(
         "http://api:8000",
         access_token="synthetic-token",
     ).ask("How many boards?")
@@ -91,8 +91,8 @@ def test_reports_safe_api_failure(monkeypatch: pytest.MonkeyPatch) -> None:
         ),
     )
 
-    with pytest.raises(ApiQuestionFailure) as failure:
-        HttpQuestionClient("http://api:8000").ask("How many boards?")
+    with pytest.raises(ApiClientFailure) as failure:
+        ApiClient("http://api:8000").ask("How many boards?")
 
     assert failure.value.code == "generation_unavailable"
     assert failure.value.message == "Generation is not configured."
@@ -120,7 +120,7 @@ def test_rejects_invalid_api_response(
     _stub_post(monkeypatch, response)
 
     with pytest.raises(InvalidApiResponse):
-        HttpQuestionClient("http://api:8000").ask("How many boards?")
+        ApiClient("http://api:8000").ask("How many boards?")
 
 
 def test_reports_unavailable_api(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -133,8 +133,8 @@ def test_reports_unavailable_api(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(httpx, "post", _fail_post)
 
-    with pytest.raises(QuestionApiUnavailable):
-        HttpQuestionClient("http://api:8000").ask("How many boards?")
+    with pytest.raises(ApiUnavailable):
+        ApiClient("http://api:8000").ask("How many boards?")
 
 
 def _stub_post(

@@ -9,7 +9,7 @@ import pytest
 from streamlit.testing.v1 import AppTest
 
 from support_desk.domain import AnswerDraft, SavedInteraction, SavedInteractionSummary
-from support_desk.ui import ApiQuestionFailure, HttpQuestionClient
+from support_desk.ui import ApiClient, ApiClientFailure
 
 UI_SCRIPT = (
     Path(__file__).resolve().parents[2]
@@ -21,7 +21,7 @@ UI_SCRIPT = (
 
 
 def _unexpected_ask(
-    client: HttpQuestionClient, question: str, submission_id: UUID | None = None
+    client: ApiClient, question: str, submission_id: UUID | None = None
 ) -> AnswerDraft:
     """Fail if the UI submits a blank question.
 
@@ -42,7 +42,7 @@ def _unexpected_ask(
 
 
 def _fail_ask(
-    client: HttpQuestionClient, question: str, submission_id: UUID | None = None
+    client: ApiClient, question: str, submission_id: UUID | None = None
 ) -> AnswerDraft:
     """Return a declared API failure.
 
@@ -55,11 +55,11 @@ def _fail_ask(
             Idempotency key for the submitted question.
 
     Raises:
-        ApiQuestionFailure:
+        ApiClientFailure:
             Generation is currently busy.
     """
 
-    raise ApiQuestionFailure(
+    raise ApiClientFailure(
         "generation_busy", "Generation is busy; please try again later."
     )
 
@@ -79,7 +79,7 @@ def test_displays_unreviewed_draft_and_evidence(
     questions: list[tuple[str, UUID | None]] = []
 
     def ask(
-        client: HttpQuestionClient, question: str, submission_id: UUID | None = None
+        client: ApiClient, question: str, submission_id: UUID | None = None
     ) -> AnswerDraft:
         """Record the UI request and return deterministic guidance.
 
@@ -98,7 +98,7 @@ def test_displays_unreviewed_draft_and_evidence(
         questions.append((question, submission_id))
         return draft
 
-    monkeypatch.setattr(HttpQuestionClient, "ask", ask)
+    monkeypatch.setattr(ApiClient, "ask", ask)
     app = AppTest.from_file(UI_SCRIPT)
     app.run()
     app.text_area[0].input("  How many boards can a Free workspace have?  ")
@@ -123,7 +123,7 @@ def test_prompts_for_nonempty_question(monkeypatch: pytest.MonkeyPatch) -> None:
             Pytest attribute patching helper.
     """
 
-    monkeypatch.setattr(HttpQuestionClient, "ask", _unexpected_ask)
+    monkeypatch.setattr(ApiClient, "ask", _unexpected_ask)
     app = AppTest.from_file(UI_SCRIPT)
     app.run()
     app.text_area[0].input("   ")
@@ -143,7 +143,7 @@ def test_displays_safe_api_failure(monkeypatch: pytest.MonkeyPatch) -> None:
             Pytest attribute patching helper.
     """
 
-    monkeypatch.setattr(HttpQuestionClient, "ask", _fail_ask)
+    monkeypatch.setattr(ApiClient, "ask", _fail_ask)
     app = AppTest.from_file(UI_SCRIPT)
     app.run()
     app.text_area[0].input("How many boards?")
@@ -171,8 +171,8 @@ def test_reopens_saved_draft_in_fresh_session(
     saved = SavedInteraction(**summary.model_dump(), draft=draft)
     list_saved = Mock(return_value=[summary])
     get_saved = Mock(return_value=saved)
-    monkeypatch.setattr(HttpQuestionClient, "list_saved", list_saved)
-    monkeypatch.setattr(HttpQuestionClient, "get_saved", get_saved)
+    monkeypatch.setattr(ApiClient, "list_saved", list_saved)
+    monkeypatch.setattr(ApiClient, "get_saved", get_saved)
 
     app = AppTest.from_file(UI_SCRIPT).run()
     app.radio[0].set_value("Saved drafts").run()
