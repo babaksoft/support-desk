@@ -400,10 +400,9 @@ checks.
 
 - [AGENTS.md](AGENTS.md): repository conventions and quality requirements.
 - [DESIGN.md](DESIGN.md): intended behavior and architecture.
-- [PLAN.md](PLAN.md): delivery stages and completion criteria.
+- [PLAN.md](PLAN.md): local development stages and live verification criteria.
 - [Stage 1](docs/plans/stage-01.md): walking-skeleton slices.
-- [Application platform](terraform/platform/README.md): review and safety boundary for
-  the stopped Slice 1.3 AWS stack and delivery operations.
+- [Application platform](terraform/platform/README.md): AWS baseline and delivery operations.
 - [Boardlight](docs/product/boardlight/README.md): product evidence and example questions.
 - [Decisions](docs/decisions/README.md): concise architectural decisions.
 - [Learning record](docs/learning/README.md): measured experiments and lessons.

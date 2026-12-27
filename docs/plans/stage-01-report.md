@@ -1,5 +1,33 @@
 # Stage 1: Coding session reports and summaries
 
+## Remaining before Stage 2
+
+Preparation A and B and Slices 1.1–1.8 are complete. Recorded evidence covers the
+local ask/save/reopen journey, owner isolation, PostgreSQL persistence across API
+replacement, local Phoenix traces and the Grafana dashboard, and two paid
+12-case evaluation baselines. Both baseline runs missed the expected clarification
+on two ambiguous questions, and the judge gave a wrong membership claim full
+credit. Those are starting points for the prompt comparison.
+
+1. **Slice 1.9 — Compare one prompt.** Agree a fresh budget for the paid run,
+   compare one prompt candidate against the versioned baseline, calibrate judge
+   results against human review, and record the prompt decision and costs.
+2. **Slice 1.10 — Close local verification.** Count usage already returned by the
+   provider when a later step fails or times out. Verify that usage is counted once
+   and that missing usage remains visible. Confirm the local journey and failure
+   checks against the closeout revision, reusing applicable passing evidence.
+3. **Slice 1.11 — Close the AWS architecture review.** Review the existing public
+   HTTPS, Cognito, private RDS, migration, and deployment workflow configuration.
+   Decide the cloud telemetry design, implement feasible Terraform and GitHub
+   Actions updates, and record local validation, gaps, and live verification steps.
+
+The early Slice 1.3 CloudFront-based deployment verified operator access, one
+grounded draft, rollback, and teardown. The later public ALB and private RDS path
+has local Terraform evidence. Live checks for the current stack, including data
+survival across ECS task replacement and cloud telemetry, carry forward to
+[Stage 7](../../PLAN.md#stage-7-verify-the-deployment-live). Stage 2 can begin after
+the three slices above meet the [Stage 1 completion criteria](stage-01.md#completion-evidence).
+
 ## Slice 1.1
 
 Implementation record (2026-11-08): added the typed question/draft boundaries,
@@ -548,8 +576,8 @@ migration container with a PostgreSQL advisory lock. The short synthetic-data
 experiment shares an RDS administrator between the API and migrator. Task
 replacement refreshes the injected password after rotation. The
 [platform runbook](../../terraform/platform/README.md) covers the budget,
-schema-compatible image rollback, replacement smoke, and teardown. Live RDS
-provisioning and verification move to Slice 1.10, subject to agreement on the cloud budget.
+schema-compatible image rollback, replacement smoke, and teardown. Carry live RDS
+provisioning and verification forward through the Slice 1.11 architecture handoff.
 
 ## Slice 1.6: Trace the agent journey in Phoenix
 
@@ -573,8 +601,8 @@ to loopback.
 All 94 deterministic tests and all five PostgreSQL integration tests passed.
 isort, Ruff, strict mypy, Compose configuration, and documentation checks passed.
 Black reformatted three files before reaching the 30-second cap. Black verification
-remains incomplete. Cloud tracing and paid model verification are scheduled for
-Slice 1.10.
+remains incomplete for that run. Cloud tracing is part of the Slice 1.11
+architecture handoff.
 
 ## Slice 1.7: Add operational metrics and a dashboard
 
@@ -609,9 +637,10 @@ data source installation, and persists `/var/lib/grafana` in one named volume.
 
 All 98 deterministic and five disposable PostgreSQL integration tests passed.
 Black, isort, Ruff, strict mypy, package build, Compose, Prometheus configuration,
-and relative documentation links passed. Live verification is scheduled for
-Slice 1.10 after the [deferred usage fix](stage-01.md#slice-17-add-operational-metrics-and-a-dashboard)
-and cloud telemetry decisions.
+and relative documentation links passed. The
+[usage accounting follow-up](stage-01.md#slice-110-close-out-local-verification)
+belongs to local closeout. Cloud metrics verification carries forward through the
+Slice 1.11 architecture handoff.
 
 ## Slice 1.8: Establish the evaluation baseline
 
