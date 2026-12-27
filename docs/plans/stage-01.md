@@ -2,33 +2,15 @@
 
 **Status: In progress**
 
-Status: reviewed and approved, subject to further review questions. Repository
-preparation and units A/B are done. Slice 1.1 implementation and deterministic
-verification are done. The paid follow-up verified live inference and captured one
-semantic citation limitation for the later evaluation baseline. The user completed
-Black manually and fixed one formatting issue. Slice 1.1 is done. Verification
-for Slice 1.2 is also complete. Detailed implementation and verification records
-are kept in the [Stage 1 report](stage-01-report.md). The breakdown below makes
-review units smaller while preserving the approved outcome and release gate.
-
-Slice 1.3 is complete. The protected workflow provisioned and deployed the application
-in the approved account and region. Live checks verified health, Google federation,
-unauthorized rejection, operator access, one grounded draft with displayed evidence,
-and immutable-digest rollback. The confirmed teardown removed the application stack
-and release images while retaining the bootstrap state and OIDC roles. Provider-level
-single sign-out remains a recorded Cognito/Streamlit interoperability limitation.
-
-Slice 1.4 is complete. PostgreSQL now records interactions and generation attempts
-through short SQLAlchemy transactions around, rather than across, model inference.
-The reviewed Alembic baseline, local Compose database, idempotency and explicit retry
-semantics, 30-day purge eligibility, and CI PostgreSQL job are implemented. Disposable
-PostgreSQL migration/repository tests and the complete deterministic suite pass. Cloud
-database provisioning remains correctly scoped to Slice 1.5.
+Preparation A and B and Slices 1.1–1.8 are complete. Slices 1.9–1.11 remain.
+See the [Stage 1 report](stage-01-report.md#remaining-before-stage-2) for the
+remaining work and recorded verification. The local gate and final architecture
+slice follow [ADR 0007](../decisions/0007-prioritize-local-ai-engineering.md).
 
 ## Outcome and boundaries
 
 An operator asks about a fictional SaaS product, receives an evidence-based draft,
-saves it, and reopens it in a live environment. Introduce OpenAI Agents SDK first;
+saves it, and reopens it locally. Introduce OpenAI Agents SDK first;
 LangChain/pgvector, LangGraph, and CrewAI arrive in their planned stages. Use a small
 fixed, authored reference pack. Clearly label generated answers as unreviewed drafts.
 
@@ -42,12 +24,11 @@ capabilities, SDK compatibility, and cost.
 Implement one review unit at a time. Split a unit further when it introduces several
 independent concepts; file count alone is not the review criterion. Each feature
 slice adds a usable improvement, appropriate verification, and a deployable increment.
-Prepare deployment artifacts with the local path, then deploy early in Slice 1.3.
-Update the deployment after subsequent slices when cloud execution is authorized.
+The early Slice 1.3 deployment is historical evidence. Review the current AWS
+release path in the final slice and hand off outstanding live checks to Stage 7.
 
 For each unit, state a hypothesis, explain the main learning concept, record
-verification evidence, and capture a concise conclusion. Complete release evidence
-remains required even when an individual change is small.
+verification evidence, and capture a concise conclusion.
 
 ## Preparation A: Establish Python tooling and CI
 
@@ -166,18 +147,19 @@ required database explicitly. Default tests require no unstated services or keys
 
 ## Slice 1.5: Save and reopen through the UI
 
-**Status: Complete. Live verification is scheduled for Slice 1.10.**
+**Status: Local implementation and verification complete.**
 
-Expose saved questions and drafts through API and UI. Provision the agreed durable
-cloud PostgreSQL storage and deploy the complete ask/save/reopen journey.
+Expose saved questions and drafts through API and UI. Prepare private RDS
+configuration for the AWS release.
 
 Learning: distinguish a support interaction from the later durable case lifecycle.
 Verification: API save/reopen and duplicate-submission checks; persisted results
-survive application task replacement; secrets are absent from stored records.
+survive local API replacement; secrets are absent from stored records. Carry
+live RDS migration and ECS task replacement into the Stage 7 handoff.
 
 ## Slice 1.6: Trace the agent journey in Phoenix
 
-**Status: Local implementation and verification complete. Live verification is scheduled for Slice 1.10.**
+**Status: Local implementation and verification complete.**
 
 Instrument the question request, the Agents SDK run, and the reference lookup
 with explicit OpenTelemetry spans and OpenInference span kinds. Export only
@@ -191,21 +173,19 @@ span, and the tool's safe error category.
 Verification: inspect successful and rejected lookups in local Phoenix using
 synthetic model responses. Assert the serialized trace contains only allowlisted
 fields. Exercise a collector outage while saving and reopening through disposable
-PostgreSQL. Agree on cloud hosting, authenticated ingestion and viewer access,
-durable storage, retention, and budget before cloud execution. Live deployment
-and demonstration are scheduled for Slice 1.10.
+PostgreSQL. Address cloud trace hosting and access in Slice 1.11.
 See the [local verification record](stage-01-report.md#slice-16-trace-the-agent-journey-in-phoenix).
 
 ## Slice 1.7: Add operational metrics and a dashboard
 
-**Status: Local implementation and verification complete. Live verification is scheduled for Slice 1.10.**
+**Status: Local dashboard implementation and verification complete.**
 
 Add a local Compose profile with Prometheus and a provisioned Grafana dashboard
 for API requests, latency, errors, tool failures, observed model usage, and
 estimated cost. Scrape over the trusted Compose network. See the [local setup and
 pricing basis](../../README.md#local-operational-metrics).
 
-**Deferred until before live verification.** Capture provider-reported usage from
+**Follow-up for local closeout in Slice 1.10.** Capture provider-reported usage from
 completed model calls even when the agent later fails validation, errors, or times
 out. Verify that usage already returned is counted once, and keep an explicit
 unknown outcome for calls whose usage the provider never returns. Include a
@@ -213,10 +193,8 @@ failed run and a timed-out run after an earlier response in the verification.
 
 Learning: distinguish traces, metrics, logs, and billing ground truth.
 Verification: inspect the dashboard under success/failure requests; verify bounded
-labels and collector-outage behavior. Live deployment and demonstration are
-scheduled for Slice 1.10. Before live execution, agree on the private scrape path,
-Grafana viewer access, durable cloud storage, retention, and the budget and
-teardown window. Local Compose volumes have a separate lifecycle.
+labels and collector-outage behavior. Address cloud metrics collection and
+dashboard access in Slice 1.11.
 See the [local verification record](stage-01-report.md#slice-17-add-operational-metrics-and-a-dashboard).
 
 ## Slice 1.8: Establish the evaluation baseline
@@ -239,32 +217,57 @@ for the Slice 1.9 prompt comparison.
 
 ## Slice 1.9: Compare and improve one prompt
 
+**Status: Pending**
+
 Run a controlled prompt comparison against the baseline. Calibrate judge output
 against human review before choosing blocking quality thresholds. Ship a justified
 prompt improvement with measured evidence, or record why the baseline was retained.
 
 Learning: distinguish a plausible improvement from evidence of better behavior.
-Verification: versioned comparison inputs/configuration/results, cost, limitations,
-and a concise learning conclusion. Retrieval ranking metrics wait for Stage 2.
+Verification: versioned comparison inputs, configuration, results, cost, limitations,
+and a concise learning conclusion. Agree a fresh budget before any paid comparison.
+Retrieval ranking metrics wait for Stage 2.
 
-## Slice 1.10: Validate the complete release
+## Slice 1.10: Close out local verification
 
-Exercise provider timeout, invalid tool arguments, duplicate submission, application
-restart, and telemetry outage. Confirm enforced limits and bounded retries. Finish
-cost, access, data-flow, recovery, rollback, and teardown guidance. Add a small
-operator-facing failure/retry improvement if testing exposes one. Reuse passing
-checks unless changes justify rerunning them.
+**Status: Pending**
 
-Resolve the [deferred model-usage issue](#slice-17-add-operational-metrics-and-a-dashboard)
-before live verification.
+Fix [model-usage accounting for partial failures](#slice-17-add-operational-metrics-and-a-dashboard).
+Verify that an earlier model response contributes usage exactly once when a later
+step fails or times out, and that missing provider usage remains visible as unknown.
 
-Verification: live ask/save/reopen journey; persisted data survives restart; a real
-trace and dashboard; evaluation evidence; deployment smoke and rollback demonstration.
-Document remaining limitations and learning conclusions.
+Verify the local ask/save/reopen journey, persistence across API replacement,
+owner authorization, and safe behavior under provider timeout, invalid tool
+arguments, duplicate submission, and telemetry outage. Confirm request and
+inference bounds, and record a representative Phoenix trace and Grafana view.
+Reuse applicable passing evidence and rerun checks affected by changes.
+
+## Slice 1.11: Prepare the AWS deployment architecture
+
+**Status: Pending. Baseline Terraform and delivery workflow exist.**
+
+Review the [AWS/Terraform baseline](../../terraform/platform/README.md) and
+[delivery workflow](../../.github/workflows/aws-platform.yml) against the full
+Stage 1 journey. Confirm the configuration for HTTPS and operator access,
+private RDS, migration startup, secret injection, and immutable image recovery.
+Decide how cloud tracing and metrics will be hosted and collected, with private
+ingestion or scraping, authorized viewer access, redaction, retention, durable
+storage, and cost and teardown considerations. Implement feasible changes in
+Terraform and GitHub Actions, and document any gaps.
+
+Verification: record Terraform formatting, validation and mocked tests, plus
+applicable credential-free workflow checks. Hand off a step-by-step live checklist
+for protected OIDC delivery, HTTPS and operator access, RDS migration and
+ask/save/reopen across ECS task replacement, telemetry access and retention,
+smoke, rollback, and teardown. Include the evidence to capture and any unresolved
+work. Live execution requires explicit approval, an agreed destination, and a
+fresh budget and is scheduled for Stage 7.
 
 ## Completion evidence
 
-Record the release commit/image identity, validation results, deployment smoke result,
-evaluation report location/configuration, privacy/cost decisions, and concise learning
-notes. Do not commit sensitive traces or secrets. Stage 1 is complete only after its
-master-plan gate is demonstrated. Plan Stage 2 slices after reviewing those results.
+Record the verified revision, local validation results, evaluation comparison,
+learning conclusions, and deployment architecture handoff. Keep sensitive traces
+and secrets out of the repo. Complete Stage 1 once the
+[local gate](../../PLAN.md#stage-1-establish-the-walking-skeleton-locally) is met
+and the architecture review is recorded. Then plan Stage 2 in slices. Record any
+live release and image identity when live verification takes place.

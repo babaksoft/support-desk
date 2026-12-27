@@ -8,12 +8,15 @@ product to the four use cases in DESIGN.md; record extensions separately in
 PLAN.md. Explain consequential AI and operational choices alongside reviewable
 changes. Do not generate a large implementation ahead of the active stage.
 
-Plan detailed execution one stage at a time. Every feature slice must produce a
-usable improvement, appropriate verification, and a deployable increment. Separate
-repository preparation from claims of a shipped product. Do not mark delivery
-complete without evidence. A cloud deployment or paid experiment must have an
-agreed destination and budget before execution; normal local development proceeds
-within the authorized task.
+Start each stage with a sliced plan and reserve its final slice for deployment
+architecture. Every feature slice must produce a usable improvement, appropriate
+local verification, and a deployable increment. In the final slice, review what
+the AWS baseline needs, implement feasible changes in Terraform and GitHub Actions,
+and record validation, gaps, and live checks. Local progression depends on local
+verification and completion of that review. The final project stage verifies the
+accumulated deployment architecture live, step by step. Record live delivery only
+when verified. A cloud deployment or paid experiment must have an agreed
+destination and budget before execution. See [ADR 0007](docs/decisions/0007-prioritize-local-ai-engineering.md).
 
 ## Architecture and target structure
 
